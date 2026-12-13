@@ -5,8 +5,8 @@
 | **Project ID** | `BTL-MP-001` |
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `01-vision-y-alcance.md` — Documento Rector |
-| **Versión** | `1.9` |
-| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14`) |
+| **Versión** | `1.10` |
+| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14` y `N-01`..`N-09`) |
 | **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §11)* |
 | **Estado de viabilidad** | `OD-01` abierto — gate técnico obligatorio |
 | **Estado de certificación UMC404HD** | Pendiente de resultados de `OD-01` |
@@ -313,7 +313,7 @@ Cada salida física activa (tanto Buses FOH como Bus de Monitoreo) incorpora una
 
 Este documento actúa como fuente normativa para los seis documentos derivados del paquete de ingeniería (indexados con sus versiones y estados vigentes en [`docs/README.md`](./README.md)):
 
-| Elemento del Project Charter | 02. SRS (`v2.10`) | 03. Arquitectura y Diseño (`v1.6`) | 04. Riesgos y Amenazas (`v1.5`) | 05. Contratos de API (`v1.17`) | 06. Wireframes y UI/UX (`v1.13`) | 07. Backlog (`v1.0`) |
+| Elemento del Project Charter | 02. SRS (`v2.11`) | 03. Arquitectura y Diseño (`v1.7`) | 04. Riesgos y Amenazas (`v1.6`) | 05. Contratos de API (`v1.18`) | 06. Wireframes y UI/UX (`v1.14`) | 07. Backlog (`v1.1`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Biblioteca, ingesta WAV (PCM y extensible) y downmix mono | X | X | X | X | X | X |
 | Gestión de setlists y control de transporte | X | X | | X | X | X |
@@ -335,7 +335,7 @@ Este documento actúa como fuente normativa para los seis documentos derivados d
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.9` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.10` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
 
 ### 11.2 Historial de cambios
 
@@ -343,3 +343,4 @@ Este documento actúa como fuente normativa para los seis documentos derivados d
 | :---: | :---: | :--- | :--- |
 | `1.8` | 2026-12-09 | Product Owner / Equipo de Ingeniería | Versión base previa al QA documental general (incluía `OD-11` y `OD-12`). |
 | `1.9` | 2026-12-13 | Equipo de Ingeniería | Correcciones del QA general (`QA-06`, `QA-07`, `QA-08`, `QA-09`, `QA-10`, `QA-11`, `QA-12`, `QA-13`, `QA-14`): separación explícita entre Canal Fuente de Stem y Canal de Entrada Lógica; fijación de `minSdk 30`/`targetSdk 35`/`compileSdk 35`; aceptación de `WAVE_FORMAT_EXTENSIBLE` con subtipo PCM; armonización de semántica de journal (commit/rollback/cuarentena); alineación estricta de prioridades `R-02`/`R-03` (`P1`), `R-04` (`P0`) y `R-08` (`P2`) con la matriz `P×I` de `04`; corrección de atribución UAC1/Android y retiro de precedente comercial no verificado en `R-01`; sincronización de referencias con `07-backlog.md` y `docs/README.md`; estado de aprobación auditable. |
+| `1.10` | 2026-12-13 | Equipo de Ingeniería | Sincronización de versiones del paquete documental tras cierre de `QA-09` y hallazgos `N-01`..`N-09` (`02` v2.11, `03` v1.7, `04` v1.6, `05` v1.18, `06` v1.14, `07` v1.1, `docs/README.md` v1.1). |

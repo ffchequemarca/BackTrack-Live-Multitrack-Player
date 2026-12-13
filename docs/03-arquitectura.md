@@ -5,10 +5,10 @@
 | **Project ID** | `BTL-MP-001` |
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `03-arquitectura.md` — Arquitectura y Diseño del Sistema |
-| **Versión** | `1.6` |
-| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14`) |
+| **Versión** | `1.7` |
+| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14` y `N-01`..`N-09`) |
 | **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §12)* |
-| **Documentos base** | `01-vision-y-alcance.md` (`v1.9` — En revisión QA) · `02-srs.md` (`v2.10` — En revisión QA) · `04-riesgos-amenazas.md` (`v1.5` — En revisión QA) |
+| **Documentos base** | `01-vision-y-alcance.md` (`v1.10` — En revisión QA) · `02-srs.md` (`v2.11` — En revisión QA) · `04-riesgos-amenazas.md` (`v1.6` — En revisión QA) |
 | **Estado de viabilidad** | `OD-01` abierto — subsistema de 4 salidas (`UMC404HD`) diseñado como arquitectura condicionada hasta completar el *spike* técnico · `OD-12` cerrado — aislamiento entre salidas especificado exclusivamente en el dominio digital antes de USB |
 | **Fecha** | 13 de diciembre de 2026 |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`, Kotlin + C++17/20 vía JNI/NDK, 100% *offline*) |
@@ -22,7 +22,7 @@
 ### 1.1 Propósito y principios rectores
 Este documento define la arquitectura técnica, el diseño modular, el motor de audio en tiempo real, el modelo de concurrencia, la persistencia local, la gestión del ciclo de vida Android y la estrategia de recuperación ante fallos de **BackTrack Live Multitrack Player (v1.0 MVP)**.
 
-La arquitectura se rige por seis principios invariables derivados del Charter (`v1.9`), el SRS (`v2.10`) y el Análisis de Riesgos (`v1.5`):
+La arquitectura se rige por seis principios invariables derivados del Charter (`v1.10`), el SRS (`v2.11`) y el Análisis de Riesgos (`v1.6`):
 1. **Separación estricta entre plano de control (JVM/Kotlin) y plano de audio en tiempo real (C++ nativo):** Ninguna operación de UI, base de datos, *Garbage Collection* o E/S de disco puede bloquear el hilo de audio RT.
 2. **Determinismo *lock-free* y *allocation-free* en el callback de audio:** El hilo de procesamiento RT no adquiere *mutex*, no asigna ni libera memoria dinámica (`malloc`/`new`) y no realiza llamadas de sistema bloqueantes.
 3. **Doble verificación de invariantes críticas:** Las reglas de seguridad operativa (exclusividad 1:1 de salida física, bloqueo de Click a FOH por defecto, techo digital `-6 dBFS`, no-fallback al altavoz interno) se validan tanto en la capa de dominio como dentro del motor nativo C++.
@@ -118,27 +118,34 @@ El motor divide su ejecución en **cuatro dominios de hilos** estrictamente aisl
 | Hilo | Lenguaje / Prioridad | Función | Mecanismo de comunicación | Prohibiciones |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. UI / Main Thread** | Kotlin / Normal | Renderizado Compose, eventos táctiles, sondeo de medidores a `30–60 Hz` (`≤ 33 ms`). | `StateFlow` hacia dominio; lectura atómica de picos/GR vía JNI. | E/S de disco, espera de *locks* nativos. |
-| **2. Control & Ingesta Worker** | Kotlin Coroutines (`IO`/`Default`) | Parseo WAV, downmix mono, consultas Room, precarga secuencial de canción (`LOADING`), comandos de estado. | Cola de comandos *SPSC* y **Triple-Buffer *wait-free* de 3 slots** hacia motor C++. | Mutación directa de buffers activos del hilo RT. |
+| **2. Control & Ingesta Worker** | Kotlin Coroutines (`IO`/`Default`) | Parseo WAV, downmix mono, consultas Room, precarga secuencial de canción (`LOADING`), comandos de estado. | Cola de comandos *SPSC* y **Triple-Buffer *lock-free* de 3 slots** hacia motor C++. | Mutación directa de buffers activos del hilo RT. |
 | **3. Disk Streaming I/O Thread** | C++ (`std::thread`, prioridad elevada) | Lectura continua de hasta **6 archivos WAV mono** (`16/24-bit` → `float32`) desde eMMC hacia 6 *Ring Buffers SPSC* preasignados. | 6 *SPSC Ring Buffers* (1 por stem, índices `std::atomic<size_t>` *acquire/release*). | Compartir *mutex* con el hilo RT; asignar memoria durante `PLAYING`. |
-| **4. Real-Time Audio Callback Thread** | C++ (prioridad RT administrada por el subsistema de audio de Android vía `AAudio`/`Oboe`; la app **no** establece de forma independiente una política `SCHED_FIFO` controlable) | Lee stems de los *ring buffers* + entrada física mono, ejecuta mezcla 3 entidades, Auto-Trim, Peak Limiter, `DigitalTapSink` y escribe al backend USB. | Adquisición *wait-free* de slot de snapshot mediante **Triple-Buffer de 3 slots** (`exchange(acq_rel)`) + lectura atómica disjunta de `clickMuted` (`std::atomic<bool>`, `acquire`) + escritura *lock-free* a *ring buffer* de telemetría/medidores. | **`malloc`/`new`**, **`std::mutex`**, syscalls, logging a disco, llamadas JNI hacia JVM. |
+| **4. Real-Time Audio Callback Thread** | C++ (prioridad RT administrada por el subsistema de audio de Android vía `AAudio`/`Oboe`; la app **no** establece de forma independiente una política `SCHED_FIFO` controlable) | Lee stems de los *ring buffers* + entrada física mono, ejecuta mezcla 3 entidades, Auto-Trim, Peak Limiter, `DigitalTapSink` y escribe al backend USB. | Adquisición *lock-free* (sin mutex ni espera bloqueante) de slot de snapshot mediante **Triple-Buffer de 3 slots** (`exchange(acq_rel)`) + lectura atómica disjunta de `clickMuted` (`std::atomic<bool>`, `acquire`) + escritura *lock-free* a *ring buffer* de telemetría/medidores. | **`malloc`/`new`**, **`std::mutex`**, syscalls, logging a disco, llamadas JNI hacia JVM. |
 
-#### Protocolo normativo de reclamación de snapshots RT (Triple-Buffer *wait-free* de 3 slots)
-Un doble búfer clásico de 2 slots con publicación `release` no impide que dos publicaciones consecutivas del hilo de control reutilicen y sobrescriban el slot que todavía lee el callback RT (*data race* y comportamiento indefinido en C++). Por tanto, el intercambio de `RoutingSnapshot` + autorización efectiva de Click FOH **DEBE** implementarse mediante un **Triple-Buffer *wait-free* de 3 slots POD preasignados** (`slots[0..2]`):
+#### Protocolo normativo de reclamación de snapshots RT (Triple-Buffer *lock-free* de 3 slots)
+Un doble búfer clásico de 2 slots con publicación `release` no impide que dos publicaciones consecutivas del hilo de control reutilicen y sobrescriban el slot que todavía lee el callback RT (*data race* y comportamiento indefinido en C++). Por tanto, el intercambio de `RoutingSnapshot` + autorización efectiva de Click FOH **DEBE** implementarse mediante un **Triple-Buffer *lock-free* de 3 slots POD preasignados** (`slots[0..2]`):
 
-1. **Invariante de propiedad disjunta:** En todo instante los tres índices `{rtSlot, sharedReady & SLOT_MASK, writerSlot}` forman una permutación exacta de `{0, 1, 2}`:
-   - `writerSlot` pertenece en exclusiva al escritor único (serializado bajo la compuerta de linealización del plano de control de `API-07`). El callback RT **nunca** accede a `slots[writerSlot]`.
-   - `rtSlot` pertenece en exclusiva al lector único (callback RT) durante toda la ejecución de un bloque. El hilo de control **nunca** escribe en `slots[rtSlot]`.
-   - `sharedReady` (`std::atomic<uint32_t>`) almacena el índice del tercer slot empaquetado con un bit de novedad `NEW_BIT` (`(slotIndex & 0x3u) | NEW_BIT`). Estado inicial: `rtSlot = 0`, `sharedReady = 1` (`NEW_BIT = 0`), `writerSlot = 2`.
-2. **Publicación desde Control (no bloqueante, bajo compuerta de `API-07`):**
+1. **Garantía de progreso y verificación en compilación (`N-01`):**
+   - El protocolo es estrictamente ***lock-free*** (sin `std::mutex`, sin variables de condición y sin bucles de espera entre Control y RT). **No** se promete garantía *wait-free* de número estrictamente acotado de instrucciones hardware, porque en el estándar C++17/20 `std::atomic<uint32_t>::exchange` garantiza como máximo progreso *lock-free* (en ARMv8.0-A sin extensión LSE, como el MediaTek Helio G88 del Redmi 10, `exchange` compila a un par `LDAXR`/`STLXR` con reintento ante contención).
+   - La compilación nativa **DEBE** imponer en tiempo de compilación:
+     - `static_assert(std::atomic<uint32_t>::is_always_lock_free, "TripleBuffer requiere std::atomic<uint32_t> lock-free");`
+     - `static_assert(std::atomic<bool>::is_always_lock_free, "clickMuted requiere std::atomic<bool> lock-free");`
+   - El cumplimiento de plazos RT (`≤ 12 ms` y `0 xruns`) se demuestra empíricamente en `AC-08` y `AC-11`, no asumiendo *wait-free*.
+2. **Invariante de propiedad disjunta e inicialización previa al arranque (`N-09`):**
+   - En todo instante tras la inicialización, los tres índices `{rtSlot, sharedReady & SLOT_MASK, writerSlot}` forman una permutación exacta de `{0, 1, 2}`: `writerSlot` pertenece en exclusiva al escritor único (bajo la compuerta de linealización de `API-07`); `rtSlot` pertenece en exclusiva al callback RT durante todo el bloque; y `sharedReady` (`std::atomic<uint32_t>`) almacena `(slotIndex & 0x3u) | NEW_BIT`.
+   - **Inicialización (estrictamente antes de `API-09.start()`):** El hilo de control puebla `slots[0]` con el snapshot inicial válido, fija `rtSlot = 0`, ejecuta `sharedReady.store(1u, std::memory_order_relaxed)` (`NEW_BIT = 0`) y fija `writerSlot = 2` **antes** de invocar `API-09.start()`. La frontera de inicio del stream/hilo RT de `API-09.start()` establece la relación *happens-before* entre esa inicialización y la primera invocación del callback RT.
+3. **Publicación desde Control (no bloqueante, bajo compuerta de `API-07`):**
    - Escribe el POD completo (`RoutingSnapshot` + `effectiveClickAuthorization`) en `slots[writerSlot]`.
-   - Ejecuta `uint32_t prev = sharedReady.exchange(writerSlot | NEW_BIT, std::memory_order_acq_rel);` — este `exchange` atómico constituye el único punto de publicación (`release`) del snapshot y de consumo del `ValidationReceipt`.
+   - Ejecuta `E_w: uint32_t prev = sharedReady.exchange(writerSlot | NEW_BIT, std::memory_order_acq_rel);` — este `exchange(acq_rel)` atómico constituye el único punto de publicación del snapshot y de consumo del `ValidationReceipt`.
    - Adquiere como nuevo búfer privado de escritura `writerSlot = prev & SLOT_MASK`.
-3. **Adquisición en el Callback RT (*wait-free*, una sola vez al inicio de cada bloque):**
-   - Comprueba `if ((sharedReady.load(std::memory_order_acquire) & NEW_BIT) != 0u)` → ejecuta `uint32_t prev = sharedReady.exchange(rtSlot, std::memory_order_acq_rel);` (limpiando `NEW_BIT`) y actualiza `rtSlot = prev & SLOT_MASK`.
-   - Durante el resto del bloque lee exclusivamente `slots[rtSlot]` sin ninguna operación atómica adicional.
-4. **Garantía *happens-before* en C++17/20:** Todo `exchange(acq_rel)` forma una relación *synchronizes-with* en el orden de modificación de `sharedReady`: las escrituras del controlador en `slots[W]` ocurren estrictamente antes (*happens-before*) de que el RT lea `slots[W]`, y las lecturas del RT en `slots[R]` ocurren estrictamente antes de que el RT entregue `R` a `sharedReady` y el controlador lo recupere para futuras escrituras.
-5. **Comportamiento bajo publicaciones rápidas:** Si control publica múltiples veces mientras el callback RT procesa un bloque (p. ej., arrastre rápido de fader), control únicamente alterna entre `writerSlot` y `sharedReady`, sin tocar jamás `slots[rtSlot]` ni bloquear a ninguno de los dos hilos. Los snapshots intermedios no consumidos se reemplazan limpiamente (*latest-wins*) y el callback RT adopta siempre el último snapshot completo comprometido al iniciar el siguiente bloque.
-6. **Excepción atómica disjunta (`isClickMuted`):** El estado de Mute Click viaja en una variable separada `std::atomic<bool> clickMuted` (`release`/`acquire`), leída una vez al inicio del bloque RT y completamente disjunta de `slots[0..2]`, sin posibilidad de carrera ni sobrescritura cruzada con `API-07`.
+4. **Adquisición en el Callback RT (*lock-free*, una sola vez al inicio de cada bloque):**
+   - Comprueba `if ((sharedReady.load(std::memory_order_acquire) & NEW_BIT) != 0u)` → ejecuta `E_r: uint32_t prev = sharedReady.exchange(rtSlot, std::memory_order_acq_rel);` (limpiando `NEW_BIT`) y actualiza `rtSlot = prev & SLOT_MASK`.
+   - Durante el resto del bloque lee exclusivamente `slots[rtSlot]` sin ninguna operación atómica adicional. Si `NEW_BIT == 0`, no modifica `sharedReady` y continúa leyendo `slots[rtSlot]` en exclusiva.
+5. **Prueba exacta *reads-from* / *synchronizes-with* en C++17/20 (`N-09`):**
+   - **Entrega Control → RT:** Cuando `E_r` lee el valor `W | NEW_BIT` escrito por una operación `E_w` de Control (o por la última `E_w` que sobrescribió `sharedReady` antes de `E_r`), la relación *reads-from* hace que `E_w` (operación `release` dentro de `acq_rel`) *synchronizes-with* `E_r` (operación `acquire` dentro de `acq_rel`). En consecuencia, todas las escrituras de Control en `slots[W]` ocurren estrictamente antes (*strongly happen-before*) de que el callback RT lea `slots[W]`.
+   - **Reclamación RT → Control:** Cuando el callback RT concluye sus lecturas de `slots[R]` y publica `R` (`NEW_BIT = 0`) mediante `E_r`, y una operación posterior `E_w_next` de Control lee exactamente ese valor `R` escrito por `E_r`, la relación *reads-from* hace que `E_r` (`release`) *synchronizes-with* `E_w_next` (`acquire`). Por tanto, todas las lecturas previas del RT sobre `slots[R]` ocurren estrictamente antes (*happen-before*) de que Control recupere `R` como su nuevo `writerSlot` y vuelva a escribir en `slots[R]`.
+6. **Comportamiento bajo publicaciones rápidas:** Si control publica múltiples veces mientras el callback RT procesa un bloque (p. ej., arrastre rápido de fader), control únicamente intercambia `writerSlot` con `sharedReady`, sin tocar jamás `slots[rtSlot]` ni esperar al RT. Los snapshots intermedios no consumidos se reemplazan limpiamente (*latest-wins*) y el callback RT adopta siempre el último snapshot completo comprometido al iniciar el siguiente bloque.
+7. **Excepción atómica disjunta (`isClickMuted`):** El estado de Mute Click viaja en una variable separada `std::atomic<bool> clickMuted` (`release`/`acquire`, con `is_always_lock_free` verificado en compilación), leída una vez al inicio del bloque RT y completamente disjunta de `slots[0..2]`, sin posibilidad de carrera ni sobrescritura cruzada con `API-07`.
 
 *Prioridad del callback RT:* `Oboe`/`AAudio` puede solicitar el modo de rendimiento de baja latencia del dispositivo; la política de planificación efectiva (incluida cualquier clase `SCHED_FIFO`) la concede y administra el sistema de audio de Android. Si `OD-01` elige un backend USB directo (`UsbDirectIsochronousBackend`), el hilo de E/S USB **solicitará** prioridad elevada (`setpriority` / afinidad documentada) y el acta de cierre registrará qué prioridad quedó realmente garantizada en el Redmi 10; no se asumirá `SCHED_FIFO` como control de aplicación.
 
@@ -344,7 +351,7 @@ Reglas de ejecución y dictamen:
 
 | Ámbito | Persistencia | Almacenamiento | Datos incluidos | Comportamiento ante cierre / recuperación USB |
 | :--- | :---: | :--- | :--- | :--- |
-| **1. Configuración persistente** | Permanente | Room/SQLite + `filesDir/stems/` (privado, `allowBackup="false"`) | Canciones, metadatos de stems, archivos WAV mono normalizados, ruteo FOH/Monitor, niveles de mezcla, `allowClickToExternalOutput`, setlists permanentes. | Se conserva íntegra y se recarga en cada sesión. |
+| **1. Configuración persistente** | Permanente | Room/SQLite + `filesDir/stems/` + `filesDir/quarantine/` (privado, `allowBackup="false"`) | Canciones, `configVersion` (CAS), metadatos de stems, archivos WAV mono normalizados, ruteo FOH/Monitor 1:1, ganancias de fuente/envío (`REAL NULL` = `-∞`), `isSourceMuted`, `isMonitorMuted`, `allowClickToExternalOutput`, `isClickMuted`, configuración del Canal de Entrada Lógica (`selectedPhysicalInputIndex`, `inputGainDb`, `inputMuted`), setlists permanentes, journal `persistence_ops` y registros durables `quarantine_entries` *(esquema físico exhaustivo en §7.2)*. | Se conserva íntegra y se recarga en cada sesión. |
 | **2. Estado volátil de sesión** | Solo RAM | `TransportStateMachine` / ViewModel | Estado `Solo` por bus, setlist temporal, posición de reproducción (`currentFrame`), estado de precarga. | Se descarta al cerrar la app; `Solo` se reinicia también al cambiar canción o tras recuperación USB/audio. |
 | **3. Configuración de hardware** | Preferencias locales + validación en vivo | DataStore privado + re-enumeración USB | Última interfaz preferida, tasa de muestreo, tamaño de buffer seleccionado. | Se revalida obligatoriamente contra las capacidades reales del dispositivo USB conectado antes de habilitar `LOADING`/`READY`. |
 
@@ -354,11 +361,12 @@ La base de datos Room opera con **`PRAGMA foreign_keys = ON`** (habilitado oblig
 
 | Tabla | Clave primaria | Columnas y tipos SQLite | Claves foráneas, cascadas, restricciones e índices |
 | :--- | :---: | :--- | :--- |
-| **`songs`** | `song_id TEXT NOT NULL` (UUID) | `title TEXT NOT NULL`, `sample_rate INTEGER NOT NULL` (`CHECK (sample_rate IN (44100, 48000))`), `duration_frames INTEGER NOT NULL`, `allow_click_to_external_output INTEGER NOT NULL DEFAULT 0`, `is_click_muted INTEGER NOT NULL DEFAULT 0`, `selected_physical_input_index INTEGER NULL`, `input_gain_db REAL NOT NULL DEFAULT 0.0`, `input_muted INTEGER NOT NULL DEFAULT 0`, `config_version INTEGER NOT NULL DEFAULT 1`, `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL` | Eliminación en cascada **dentro de Room** sobre `stems`, `bus_routes`, `mix_sends` y `setlist_items`. `config_version` se incrementa atómicamente (`+1`) en cada `API-05.save()` validado por CAS optimista (`QA-03`). El borrado físico de `filesDir/stems/<song_id>/` **no** forma parte de SQLite: se coordina con `persistence_ops` (§7.3). |
-| **`persistence_ops`** | `tx_id TEXT NOT NULL` (UUID) | `op_type TEXT NOT NULL` (`IMPORT`/`DELETE`), `song_id TEXT NOT NULL`, `state TEXT NOT NULL` (`PENDING` / `COMMITTED` / `ROLLBACK_REQUIRED` / `ROLLED_BACK`), `payload_json TEXT NULL`, `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL` | Índice `IDX_persistence_ops_state_created (state, created_at)`. Sin FK hacia `songs` para preservar trazabilidad de operaciones revertidas o eliminadas. Journal persistente de recuperación al arranque. |
-| **`stems`** | `stem_id TEXT NOT NULL` (UUID) | `song_id TEXT NOT NULL`, `name TEXT NOT NULL`, `is_click_track INTEGER NOT NULL DEFAULT 0`, `relative_wav_path TEXT NOT NULL`, `bit_depth INTEGER NOT NULL` (`CHECK (bit_depth IN (16, 24))`), `file_size_bytes INTEGER NOT NULL`, `source_gain_db REAL NOT NULL DEFAULT 0.0`, `is_source_muted INTEGER NOT NULL DEFAULT 0` | `FK (song_id) REFERENCES songs(song_id) ON DELETE CASCADE`. Restricción `UNIQUE (song_id, stem_id)` (habilita FK compuesta desde `mix_sends`). Índice parcial `UNIQUE (song_id) WHERE is_click_track = 1` (máximo 1 Click Track por canción). Índice `IDX_stems_song (song_id)`. Máximo `6` stems por `song_id` validado en dominio y transacción Room. |
+| **`songs`** | `song_id TEXT NOT NULL` (UUID) | `title TEXT NOT NULL`, `sample_rate INTEGER NOT NULL` (`CHECK (sample_rate IN (44100, 48000))`), `duration_frames INTEGER NOT NULL`, `allow_click_to_external_output INTEGER NOT NULL DEFAULT 0`, `is_click_muted INTEGER NOT NULL DEFAULT 0`, `selected_physical_input_index INTEGER NULL`, `input_gain_db REAL NULL DEFAULT 0.0` (`CHECK (input_gain_db IS NULL OR (input_gain_db > -1e308 AND input_gain_db <= 6.0))`), `input_muted INTEGER NOT NULL DEFAULT 0`, `config_version INTEGER NOT NULL DEFAULT 1`, `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL` | Eliminación en cascada **dentro de Room** sobre `stems`, `bus_routes`, `mix_sends` y `setlist_items`. `input_gain_db = NULL` codifica `-∞` (silencio exacto `0.0f`, §7.2.2). `config_version` se incrementa atómicamente (`+1`) en cada `API-05.save()` validado por CAS optimista (`QA-03`). El borrado físico de `filesDir/stems/<song_id>/` **no** forma parte de SQLite: se coordina con `persistence_ops` (§7.3). |
+| **`persistence_ops`** | `tx_id TEXT NOT NULL` (UUID) | `op_type TEXT NOT NULL` (`IMPORT`/`DELETE`), `song_id TEXT NOT NULL`, `state TEXT NOT NULL` (`PENDING` / `COMMITTED` / `ROLLBACK_REQUIRED` / `ROLLED_BACK` / `QUARANTINED`), `payload_json TEXT NULL`, `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL` | Índice `IDX_persistence_ops_state_created (state, created_at)`. Sin FK hacia `songs` para preservar trazabilidad de operaciones revertidas, eliminadas o en cuarentena. Journal persistente de recuperación al arranque. |
+| **`quarantine_entries`** | `quarantine_id TEXT NOT NULL` (UUID) | `tx_id TEXT NULL`, `song_id TEXT NULL`, `origin_op TEXT NOT NULL` (`IMPORT` / `DELETE` / `ORPHAN`), `quarantine_path TEXT NOT NULL` (`quarantine/<quarantine_id>/`), `reason_code TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'OPEN'` (`OPEN` / `PURGED`), `created_at INTEGER NOT NULL`, `resolved_at INTEGER NULL` | `FK (tx_id) REFERENCES persistence_ops(tx_id) ON DELETE SET NULL`. Índices `IDX_quarantine_status_created (status, created_at)` y `IDX_quarantine_song (song_id)`. Contrato durable de cuarentena (§7.3.5). |
+| **`stems`** | `stem_id TEXT NOT NULL` (UUID) | `song_id TEXT NOT NULL`, `name TEXT NOT NULL`, `is_click_track INTEGER NOT NULL DEFAULT 0`, `relative_wav_path TEXT NOT NULL`, `bit_depth INTEGER NOT NULL` (`CHECK (bit_depth IN (16, 24))`), `file_size_bytes INTEGER NOT NULL`, `source_gain_db REAL NULL DEFAULT 0.0` (`CHECK (source_gain_db IS NULL OR (source_gain_db > -1e308 AND source_gain_db <= 6.0))`), `is_source_muted INTEGER NOT NULL DEFAULT 0` | `FK (song_id) REFERENCES songs(song_id) ON DELETE CASCADE`. Restricción `UNIQUE (song_id, stem_id)` (habilita FK compuesta desde `mix_sends`). Índice parcial `UNIQUE (song_id) WHERE is_click_track = 1` (máximo 1 Click Track por canción). Índice `IDX_stems_song (song_id)`. `source_gain_db = NULL` codifica `-∞` (§7.2.2). Máximo `6` stems por `song_id` validado en dominio y transacción Room. |
 | **`bus_routes`** | `(song_id, bus_type)` | `song_id TEXT NOT NULL`, `bus_type TEXT NOT NULL` (`FOH_1`, `FOH_2`, `FOH_3`, `MONITOR`), `physical_output_index INTEGER NULL`, `bus_master_gain_db REAL NOT NULL DEFAULT 0.0` *(interno fijo `0.0` en v1.0, no expuesto en UI)* | `FK (song_id) REFERENCES songs(song_id) ON DELETE CASCADE`. Índice parcial `UNIQUE (song_id, physical_output_index) WHERE physical_output_index IS NOT NULL` (garantiza exclusividad física 1:1 en SQLite). |
-| **`mix_sends`** | `(song_id, stem_id, bus_type)` | `song_id TEXT NOT NULL`, `stem_id TEXT NOT NULL`, `bus_type TEXT NOT NULL`, `send_gain_db REAL NOT NULL` (`-∞` codificado como `-Infinity` / `Double.NEGATIVE_INFINITY` o `-144.0` normalizado, hasta `+6.0`), `is_muted INTEGER NOT NULL DEFAULT 0` | `FK (song_id, stem_id) REFERENCES stems(song_id, stem_id) ON DELETE CASCADE` **y** `FK (song_id, bus_type) REFERENCES bus_routes(song_id, bus_type) ON DELETE CASCADE` (garantiza en BD que el stem y el bus pertenecen a la misma canción). Índices `IDX_mix_sends_song_bus (song_id, bus_type)` e `IDX_mix_sends_stem (stem_id)`. |
+| **`mix_sends`** | `(song_id, stem_id, bus_type)` | `song_id TEXT NOT NULL`, `stem_id TEXT NOT NULL`, `bus_type TEXT NOT NULL`, `send_gain_db REAL NULL` (`CHECK (send_gain_db IS NULL OR (send_gain_db > -1e308 AND send_gain_db <= 6.0))`), `is_muted INTEGER NOT NULL DEFAULT 0` | `FK (song_id, stem_id) REFERENCES stems(song_id, stem_id) ON DELETE CASCADE` **y** `FK (song_id, bus_type) REFERENCES bus_routes(song_id, bus_type) ON DELETE CASCADE` (garantiza en BD que el stem y el bus pertenecen a la misma canción). `send_gain_db = NULL` codifica `-∞` (§7.2.2). Índices `IDX_mix_sends_song_bus (song_id, bus_type)` e `IDX_mix_sends_stem (stem_id)`. |
 | **`setlists`** | `setlist_id TEXT NOT NULL` (UUID) | `name TEXT NOT NULL`, `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL` | Solo setlists permanentes (setlist temporal vive exclusivamente en RAM). |
 | **`setlist_items`** | `(setlist_id, position)` | `setlist_id TEXT NOT NULL`, `position INTEGER NOT NULL`, `song_id TEXT NOT NULL` | `FK (setlist_id) REFERENCES setlists(setlist_id) ON DELETE CASCADE` y `FK (song_id) REFERENCES songs(song_id) ON DELETE CASCADE`. Índice `IDX_setlist_items_song (song_id)`. Reordenamiento atómico dentro de transacción Room. |
 
@@ -371,12 +379,19 @@ La base de datos Room opera con **`PRAGMA foreign_keys = ON`** (habilitado oblig
 | `allowClickToExternalOutput` | `songs.allow_click_to_external_output` | `0` (`false`) |
 | `isClickMuted` | `songs.is_click_muted` | `0` (`false`) |
 | `selectedPhysicalInputIndex` | `songs.selected_physical_input_index` | `NULL` (sin entrada seleccionada) |
-| `inputGainDb` | `songs.input_gain_db` | `0.0` (`0 dB`) |
+| `inputGainDb` | `songs.input_gain_db` (`REAL NULL`) | `0.0` (`0 dB`; `NULL` = `-∞`) |
 | `inputMuted` | `songs.input_muted` | `0` (`false`) |
-| `stems[].{stemId, name, relativeWavPath, isClickTrack, sourceGainDb, isSourceMuted}` | `stems.{stem_id, name, relative_wav_path, is_click_track, source_gain_db, is_source_muted}` | `source_gain_db = 0.0`, `is_source_muted = 0` |
+| `stems[].{stemId, name, relativeWavPath, isClickTrack, sourceGainDb, isSourceMuted}` | `stems.{stem_id, name, relative_wav_path, is_click_track, source_gain_db, is_source_muted}` | `source_gain_db = 0.0` (`NULL` = `-∞`), `is_source_muted = 0` |
 | `busRoutes[].{busType, physicalOutputIndex, busMasterGainDb}` | `bus_routes.{bus_type, physical_output_index, bus_master_gain_db}` | FOH: `NULL`, Monitor: asignado, `bus_master_gain_db = 0.0` |
-| `mixSends[].{stemId, busType, sendGainDb, isMuted}` | `mix_sends.{stem_id, bus_type, send_gain_db, is_muted}` (con `mix_sends.song_id`) | Click→FOH: sin envío; Monitor: `0.0 dB`, `is_muted = 0` |
+| `mixSends[].{stemId, busType, sendGainDb, isMuted}` | `mix_sends.{stem_id, bus_type, send_gain_db, is_muted}` (con `mix_sends.song_id`) | Click→FOH: sin envío; Monitor: `0.0 dB` (`NULL` = `-∞`), `is_muted = 0` |
 | `soloMask[busType]` | **No mapeado (volátil en RAM)** | Desactivado al cargar/reiniciar |
+
+#### 7.2.2 Codificación uniforme de `-∞` y conversión lineal exacta (`N-03`)
+Todas las ganancias persistentes (`stems.source_gain_db`, `mix_sends.send_gain_db` y `songs.input_gain_db`) comparten exactamente la misma representación y regla de conversión:
+1. **Dominio (`GainDb`):** Tipo sellado `GainDb.NegativeInfinity` (`-∞`) | `GainDb.Finite(db: Float)` donde `db.isFinite() && db <= 6.0f`. Quedan rechazados `NaN`, `+Infinity`, `-Infinity` como `Float` y cualquier valor `> +6.0 dB` (`API-ERR-GAIN-RANGE`). Queda **prohibido** codificar `-∞` como un número finito aproximado (p. ej. `-144.0 dB`, que produce amplitud distinta de cero).
+2. **Persistencia Room/SQLite:** `GainDb.NegativeInfinity` se persiste exclusivamente como **`NULL`**; `GainDb.Finite(db)` se persiste como `REAL` finito (normalizando `-0.0` a `+0.0`).
+3. **Huella `contentFingerprint`:** `GainDb.NegativeInfinity` se serializa con el marcador canónico `"NEG_INF"`; `GainDb.Finite(db)` se serializa con los bits IEEE-754 canónicos de `Float` tras normalizar `-0.0f` → `+0.0f`.
+4. **Conversión lineal en JNI / Motor DSP C++:** `GainDb.NegativeInfinity` (`NULL`) produce exactamente **`0.0f`** (silencio digital bit a bit exacto). `GainDb.Finite(db)` produce `std::pow(10.0f, db / 20.0f)` (`0.0 dB` = `1.0f`; `+6.0 dB` = `1.9952623f`).
 
 **Política de migraciones Room:**
 1. **`schemaVersion = 1`** constituye el esquema inicial de producción v1.0 con todas las columnas, FKs e índices anteriores.
@@ -385,20 +400,25 @@ La base de datos Room opera con **`PRAGMA foreign_keys = ON`** (habilitado oblig
 
 ### 7.3 Pipeline de ingesta y eliminación con consistencia recuperable (`CTRL-P01`, `CTRL-P02`, `RF-05`, `RF-12`, `RNF-12`)
 
-Room/SQLite y el sistema de archivos son mecanismos independientes. La arquitectura **no** declara una transacción ACID única que los cubra. Armonizando con `RF-05`, `RF-12` y `RNF-12` (SRS `v2.10`), el **punto de commit normativo** es la transacción SQLite de Room que aplica el cambio en Biblioteca y marca `persistence_ops.state = COMMITTED`: todo fallo **previo** al punto de commit revierte íntegramente el estado original; todo fallo **posterior** al punto de commit se completa hacia adelante en la recuperación al arranque; y todo estado ambiguo o contradictorio se preserva en **cuarentena** sin borrado por inferencia.
+Room/SQLite y el sistema de archivos son mecanismos independientes. La arquitectura **no** declara una transacción ACID única que los cubra. Armonizando con `RF-05`, `RF-12` y `RNF-12` (SRS `v2.11`), el **punto de commit normativo** es la transacción SQLite de Room que aplica el cambio en Biblioteca y marca `persistence_ops.state = COMMITTED` en una sola transacción atómica: todo fallo **previo** al punto de commit (`PENDING`/`ROLLBACK_REQUIRED`) revierte íntegramente el estado original y **jamás** puede promoverse a `COMMITTED`; todo fallo **posterior** al punto de commit (`COMMITTED` confirmado en SQLite) se completa hacia adelante en la recuperación al arranque; y todo estado ambiguo o contradictorio con la atomicidad de SQLite se preserva en **cuarentena durable** (§7.3.5) sin borrado por inferencia.
 
 #### 7.3.1 Importación (`RF-05`)
 1. **Apertura solo lectura (SAF):** Se abre el `InputStream` del archivo externo sin solicitar permisos de escritura externos (`RF-04`).
-2. **Validación defensiva de cabecera (`WavParser`):** Aritmética entera segura de 64-bit sin signo verificando firma `RIFF`/`WAVE`, *chunks* `fmt ` y `data` dentro de los límites físicos del archivo, **`16/24-bit`**, **`44.1/48 kHz`**, **`1` o `2` canales**, coherencia de `BlockAlign`/`ByteRate`, coherencia de tasa con el resto de stems de la canción y formato PCM sin comprimir aceptando exactamente dos variantes válidas (`RF-01`, `RF-02`):
-   - **PCM clásico (`AudioFormat == 1`, `WAVE_FORMAT_PCM`):** *chunk* `fmt ` de al menos `16` bytes.
-   - **PCM extensible (`AudioFormat == 0xFFFE`, `WAVE_FORMAT_EXTENSIBLE`):** *chunk* `fmt ` de al menos `40` bytes (`cbSize ≥ 22`), `SubFormat` igual al GUID `KSDATAFORMAT_SUBTYPE_PCM` (`{00000001-0000-0010-8000-00AA00389B71}`) y `ValidBitsPerSample == BitsPerSample ∈ {16, 24}` (con máscara de canales coherente o `0`).
-   - Cualquier otro formato (IEEE Float `AudioFormat == 3` o `KSDATAFORMAT_SUBTYPE_IEEE_FLOAT`, comprimidos, `ValidBitsPerSample != BitsPerSample`, >2 canales o cabecera truncada) se rechaza con `ERR-05`.
+2. **Validación defensiva de cabecera y límites estructurales (`WavParser`, `N-06`):** Toda aritmética de desplazamientos y tamaños se ejecuta en **enteros de 64-bit sin signo (`uint64_t` / `Long` con comprobación de desbordamiento)** verificando de forma normativa:
+   - **Contenedor `RIFF`/`WAVE`:** `fileSize ≥ 44`, firma `RIFF` en byte `0`, tipo `WAVE` en byte `8`, y `8 + riffChunkSize ≤ fileSize` (definiendo `riffEnd = 8 + riffChunkSize` sin desbordamiento).
+   - **Recorrido acotado de *chunks*:** Para cada *chunk* visitado (`chunkId[4]`, `chunkSize`), comprobar `offset + 8 ≤ riffEnd`, `payloadEnd = offset + 8 + chunkSize ≤ riffEnd`, y avanzar al siguiente *chunk* sumando *padding* de alineación de palabra RIFF (`nextOffset = payloadEnd + (chunkSize & 1)` sin superar `riffEnd`). Rechazar archivos con más de `MAX_UNKNOWN_CHUNKS = 64` *chunks* desconocidos o *chunks* duplicados/corruptos (`fmt `/`data`).
+   - **Formato PCM sin comprimir (`RF-01`, `RF-02`) y coherencia de `fmt `:**
+     - **PCM clásico (`AudioFormat == 1`, `WAVE_FORMAT_PCM`):** `fmtChunkSize ≥ 16`; si `fmtChunkSize ≥ 18`, leer `cbSize` y verificar `18 + cbSize ≤ fmtChunkSize`.
+     - **PCM extensible (`AudioFormat == 0xFFFE`, `WAVE_FORMAT_EXTENSIBLE`):** `fmtChunkSize ≥ 40`, `cbSize ≥ 22`, **`18 + cbSize ≤ fmtChunkSize`**, `SubFormat` igual al GUID `KSDATAFORMAT_SUBTYPE_PCM` (`{00000001-0000-0010-8000-00AA00389B71}`), `ValidBitsPerSample == BitsPerSample ∈ {16, 24}` y `dwChannelMask` igual a `0` o con `popcount(dwChannelMask) == NumChannels` (compatible con mono/estéreo).
+     - Parámetros obligatorios en ambas variantes: `NumChannels ∈ {1, 2}`, `SampleRate ∈ {44100, 48000}`, `BitsPerSample ∈ {16, 24}`, `BlockAlign == NumChannels * (BitsPerSample / 8)`, `ByteRate == SampleRate * BlockAlign` y coherencia de tasa con el resto de stems de la canción.
+   - **Límites y alineación de *frames* del *chunk* `data`:** Debe existir un *chunk* `fmt ` válido antes de decodificar `data`, verificando `dataOffset + dataChunkSize ≤ riffEnd ≤ fileSize`, **`dataChunkSize > 0`** (rechazar stems vacíos de 0 *frames*) y **`dataChunkSize % BlockAlign == 0`** (número entero de *frames* completos, rechazando truncamientos parciales).
+   - Cualquier incumplimiento (IEEE Float `AudioFormat == 3` o `KSDATAFORMAT_SUBTYPE_IEEE_FLOAT`, códecs comprimidos, `ValidBitsPerSample != BitsPerSample`, `18 + cbSize > fmtChunkSize`, `dataChunkSize == 0`, `dataChunkSize % BlockAlign != 0`, >2 canales o *chunk* fuera de límites) se rechaza con `ERR-05`.
 3. **Normalización y downmix mono único (`RF-04`, `OD-07`):** Si es estéreo, se convierte a mono mediante $Mono = 0.5(L+R)$ en `float32`/`float64` con *clamping* estricto y redondeo determinista a la profundidad de bits de salida, escribiendo siempre el archivo privado en formato WAV PCM mono canónico **`AudioFormat == 1` (`WAVE_FORMAT_PCM`)**.
-4. **Journal `PENDING`:** Se inserta `persistence_ops(tx_id, IMPORT, song_id, PENDING)` **antes** de publicar la canción en Biblioteca.
-5. **Escritura temporal:** WAV mono y metadatos de trabajo en `filesDir/tmp/<tx_id>/` + `fsync` de archivos y directorio.
+4. **Journal `PENDING`:** Se inserta `persistence_ops(tx_id, IMPORT, song_id, PENDING)` con un `song_id` UUID nuevo **antes** de publicar la canción en Biblioteca.
+5. **Escritura temporal con marcador de propiedad:** WAV mono, metadatos de trabajo y archivo marcador `.tx_id` (conteniendo `tx_id` y `song_id`) en `filesDir/tmp/<tx_id>/` + `fsync` de archivos y directorio.
 6. **Publicación de archivos:** *rename* atómico de `tmp/<tx_id>/` a `filesDir/stems/<song_id>/`.
-7. **Commit Room:** En una transacción SQLite se inserta el grafo (`songs`, `stems`, `bus_routes`, `mix_sends`) y se marca el journal `COMMITTED`.
-8. **Fallo o falta de espacio:** Journal → `ROLLBACK_REQUIRED`; se elimina `tmp/<tx_id>/` y, si existen, `stems/<song_id>/` de esa importación; no queda canción visible; al terminar, `ROLLED_BACK`.
+7. **Commit Room (punto de commit):** En una **única transacción SQLite atómica** se inserta el grafo completo (`songs`, `stems`, `bus_routes`, `mix_sends`) **y** se actualiza `persistence_ops.state = COMMITTED`. Tras el commit se elimina el marcador `.tx_id`.
+8. **Fallo previo al commit o falta de espacio:** Journal → `ROLLBACK_REQUIRED`; se elimina `tmp/<tx_id>/` y, si existe con marcador `.tx_id` coincidente, `stems/<song_id>/` de esa importación; no queda canción visible; al terminar, `ROLLED_BACK`.
 
 #### 7.3.2 Eliminación (`RF-12`)
 1. Journal `PENDING` con `op_type = DELETE` y `song_id`.
@@ -408,82 +428,83 @@ Room/SQLite y el sistema de archivos son mecanismos independientes. La arquitect
 5. Si falla **antes** del commit Room: se restaura `trash/<tx_id>/` → `stems/<song_id>/` y la canción permanece íntegra.
 6. Si falla **después** del commit Room: la canción ya no está en Biblioteca; la recuperación completa el borrado de `trash/<tx_id>/`.
 
-#### 7.3.3 Recuperación al iniciar la aplicación y reconciliación de huérfanos
-Al arrancar, **antes** de exponer la Biblioteca a la UI, el servicio de recuperación recorre en orden cronológico todas las entradas abiertas de `persistence_ops` evaluando cuatro predicados observables:
+#### 7.3.3 Recuperación al iniciar la aplicación y reconciliación de huérfanos (`N-02`, `N-04`)
+Al arrancar, **antes** de exponer la Biblioteca a la UI, `API-13.recoverOnStartup()` ejecuta tres fases deterministas:
+- **Fase A (Journal `persistence_ops`):** Recorre en orden cronológico todas las entradas abiertas (`PENDING`, `COMMITTED`, `ROLLBACK_REQUIRED`, `ROLLED_BACK`) evaluando cuatro predicados observables:
+  - **Room (`Completo` / `Parcial` / `Ausente`):** integridad del grafo completo de `song_id` (`songs`, `stems`, `bus_routes`, `mix_sends`).
+  - **`stems` (`Presente` / `Incompleto` / `Ausente`):** estado de `filesDir/stems/<song_id>/`, marcador `.tx_id` y verificación de los WAV esperados.
+  - **`trash` (`Presente` / `Ausente`):** existencia de `filesDir/trash/<tx_id>/` (en operaciones `DELETE`).
+  - **`tmp` (`Presente` / `Ausente`):** existencia de `filesDir/tmp/<tx_id>/` (en operaciones `IMPORT`).
+- **Fase B (Reconciliación de cuarentena durable):** Escanea `filesDir/quarantine/*` frente a `quarantine_entries` (§7.3.5) para redescubrir entradas tras cualquier corte y reportar todas las entradas `OPEN` en `RecoveryReport.quarantined[]`.
+- **Fase C (Pasada de huérfanos):** Limpia únicamente directorios sin referencia en `persistence_ops` **ni** en `quarantine_entries(status = 'OPEN')`.
 
-- **Room (`Completo` / `Parcial` / `Ausente`):** integridad del grafo completo de `song_id` (`songs`, `stems`, `bus_routes`, `mix_sends`).
-- **`stems` (`Presente` / `Incompleto` / `Ausente`):** estado de `filesDir/stems/<song_id>/` y verificación de los WAV esperados.
-- **`trash` (`Presente` / `Ausente`):** existencia de `filesDir/trash/<tx_id>/` (en operaciones `DELETE`).
-- **`tmp` (`Presente` / `Ausente`):** existencia de `filesDir/tmp/<tx_id>/` (en operaciones `IMPORT`).
-
-Acciones permitidas, siempre deterministas: **completar**, **revertir**, **aislar** o **declarar inconsistencia recuperable**. **Regla fundamental:** queda prohibido eliminar archivos o registros válidos basándose únicamente en inferencias sobre el estado de la otra persistencia; ante cualquier ambigüedad o contradicción entre Room y el sistema de archivos, los artefactos se preservan en cuarentena y se declara inconsistencia recuperable.
+**Invariante fundamental del punto de commit (`N-02`):** Como el cambio del grafo Room y `persistence_ops.state = COMMITTED` ocurren en la **misma transacción SQLite atómica**, **ninguna** entrada en estado `PENDING` o `ROLLBACK_REQUIRED` puede promoverse a `COMMITTED`. Cualquier combinación donde Room refleje un efecto contradictorio con `persistence_ops.state` (p. ej., `IMPORT / PENDING` con `Room == Completo`, o `DELETE / PENDING` / `DELETE / ROLLBACK_REQUIRED` con `Room == Ausente`) se clasifica obligatoriamente como **contradicción / inconsistencia recuperable en cuarentena durable (`QUARANTINED`)**, jamás como éxito ni con borrado destructivo por inferencia.
 
 **Matriz exhaustiva de recuperación para `IMPORT` (`trash` no aplica):**
 
 | Estado del journal | Room | `stems` | `tmp` | Acción determinista |
 | :--- | :---: | :---: | :---: | :--- |
-| **`IMPORT / PENDING`** | Completo | Presente | Cualquiera | **Completar:** marcar `COMMITTED`, limpiar `tmp/<tx_id>/` si existe y archivar journal. |
-| **`IMPORT / PENDING`** | Completo | Incompleto / Ausente | Presente | **Aislar / Inconsistencia recuperable:** marcar canción `SONG_ERROR` (`ERR-06`), no borrar Room y conservar `tmp/<tx_id>/` en cuarentena si contiene WAV válidos. |
-| **`IMPORT / PENDING`** | Completo | Incompleto / Ausente | Ausente | **Aislar / Inconsistencia recuperable:** marcar canción `SONG_ERROR` (`ERR-06`), no borrar el grafo Room ni inventar WAV. |
-| **`IMPORT / PENDING`** | Parcial / Ausente | Presente | Cualquiera | **Completar o Aislar:** no borrar `stems` completos por inferencia; si el journal/`tmp` conserva metadatos íntegros suficientes para reconstruir Room atómicamente, completar → `COMMITTED` y limpiar `tmp`; si no, mover `stems` a cuarentena y **declarar inconsistencia recuperable** (sin exponer canción parcial). |
-| **`IMPORT / PENDING`** | Parcial / Ausente | Incompleto | Cualquiera | **Revertir o Aislar:** si se verifica trazabilidad exclusiva a este `tx_id` (sin canción previa válida), revertir filas parciales de este `tx_id`, limpiar `stems` incompletos y `tmp/<tx_id>/` → `ROLLED_BACK`; ante cualquier duda de pertenencia, cuarentena y **declarar inconsistencia recuperable**. |
-| **`IMPORT / PENDING`** | Parcial / Ausente | Ausente | Presente / Ausente | **Revertir:** limpiar filas parciales de este `tx_id` (si existen) y borrar `tmp/<tx_id>/` → `ROLLED_BACK`. |
-| **`IMPORT / COMMITTED`** | Completo | Presente | Cualquiera | **Completar:** limpiar `tmp/<tx_id>/` residual (si existe) y archivar journal. |
-| **`IMPORT / COMMITTED`** | Completo | Incompleto / Ausente | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar Room ni inventar WAV; aislar canción en `SONG_ERROR` (`ERR-06`) y conservar `tmp/<tx_id>/` en cuarentena si existe. |
-| **`IMPORT / COMMITTED`** | Parcial / Ausente | Presente | Cualquiera | **Completar o Aislar:** no borrar `stems` completos; completar Room únicamente si el journal conserva metadatos completos; si no, mover `stems` a cuarentena y **declarar inconsistencia recuperable**. |
-| **`IMPORT / COMMITTED`** | Parcial / Ausente | Incompleto / Ausente | Cualquiera | **Aislar / Inconsistencia recuperable:** conservar artefactos restantes (`stems`/`tmp`) en cuarentena sin borrado por inferencia y no exponer canción parcial. |
-| **`IMPORT / ROLLBACK_REQUIRED`** | Completo | Presente | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar Room ni `stems` válidos (posible canción previa válida o commit previo no reflejado); eliminar únicamente `tmp/<tx_id>/` del intento fallido y declarar inconsistencia recuperable. |
-| **`IMPORT / ROLLBACK_REQUIRED`** | Completo | Incompleto / Ausente | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar el grafo Room; aislar canción en `SONG_ERROR` (`ERR-06`), mover `stems` parciales/`tmp` a cuarentena si son recuperables y declarar inconsistencia recuperable. |
-| **`IMPORT / ROLLBACK_REQUIRED`** | Parcial | Presente | Cualquiera | **Aislar / Inconsistencia recuperable:** no eliminar `stems` completos basándose en Room parcial; mover `stems` a cuarentena, limpiar `tmp/<tx_id>/` y declarar inconsistencia recuperable sin exponer canción parcial. |
-| **`IMPORT / ROLLBACK_REQUIRED`** | Parcial | Incompleto / Ausente | Cualquiera | **Revertir o Aislar:** eliminar filas parciales verificadas de este `tx_id` y `tmp/<tx_id>/`; limpiar `stems` incompletos solo si pertenecen de forma verificada a este `tx_id` (si hay duda, cuarentena e inconsistencia recuperable) → `ROLLED_BACK`. |
-| **`IMPORT / ROLLBACK_REQUIRED`** | Ausente | Presente | Cualquiera | **Revertir o Aislar:** limpiar `tmp/<tx_id>/`; eliminar `stems/<song_id>/` únicamente si está verificado que corresponde exclusivamente al `tx_id` fallido → `ROLLED_BACK`; si no puede verificarse, mover `stems` a cuarentena y **declarar inconsistencia recuperable**. |
-| **`IMPORT / ROLLBACK_REQUIRED`** | Ausente | Incompleto / Ausente | Cualquiera | **Revertir:** borrar `tmp/<tx_id>/` y cualquier `stems` incompleto verificado de este `tx_id` (cuarentena si hay duda) → `ROLLED_BACK`. |
-| **`IMPORT / ROLLED_BACK`** | Completo | Presente | Cualquiera | **Completar limpieza:** conservar intactos Room y `stems` (canción válida), eliminar únicamente `tmp/<tx_id>/` residual y depurar journal. |
-| **`IMPORT / ROLLED_BACK`** | Completo | Incompleto / Ausente | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar Room; aislar canción en `SONG_ERROR` (`ERR-06`) y limpiar solo `tmp/<tx_id>/` residual. |
-| **`IMPORT / ROLLED_BACK`** | Parcial | Presente / Incompleto / Ausente | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar `stems` residuales por inferencia; mover `stems` a cuarentena, limpiar `tmp/<tx_id>/` y declarar inconsistencia recuperable sobre el grafo parcial. |
-| **`IMPORT / ROLLED_BACK`** | Ausente | Presente | Cualquiera | **Aislar / Inconsistencia recuperable:** limpiar `tmp/<tx_id>/`; respecto al directorio `stems/<song_id>/` residual sin registro Room válido, mover a **cuarentena** y declarar inconsistencia recuperable (solo se purga si existe evidencia trazable exclusiva al `tx_id` revertido y ausencia de referencia válida). |
-| **`IMPORT / ROLLED_BACK`** | Ausente | Incompleto | Cualquiera | **Revertir o Aislar:** limpiar `tmp/<tx_id>/`; eliminar `stems` incompletos solo con trazabilidad exclusiva al `tx_id` (de lo contrario, cuarentena e inconsistencia recuperable) y depurar journal. |
-| **`IMPORT / ROLLED_BACK`** | Ausente | Ausente | Presente / Ausente | **Completar limpieza:** eliminar `tmp/<tx_id>/` residual si existe y depurar registro histórico según política de retención. |
+| **`IMPORT / PENDING`** | Completo | Presente | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con la transacción atómica del paso 7 (`Room` existe pero el journal sigue `PENDING`); **no** marcar `COMMITTED` ni borrar Room/`stems`; mover `tmp/<tx_id>/` (si existe) a cuarentena durable (§7.3.5) y declarar inconsistencia recuperable. |
+| **`IMPORT / PENDING`** | Completo | Incompleto / Ausente | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con el paso 7; marcar canción `SONG_ERROR` (`ERR-06`), no borrar Room, mover `tmp/<tx_id>/` (si existe) a cuarentena durable y declarar inconsistencia recuperable. |
+| **`IMPORT / PENDING`** | Parcial | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con la atomicidad SQLite; mover `stems`/`tmp` (si existen) a cuarentena durable sin borrar registros por inferencia y no exponer canción parcial. |
+| **`IMPORT / PENDING`** | Ausente | Presente / Incompleto | Cualquiera | **Revertir o Cuarentena:** fallo previo al commit Room tras el paso 6 (*rename*); **nunca** promover a `COMMITTED`. Si el marcador `.tx_id` confirma trazabilidad exclusiva a este `tx_id` no confirmado, eliminar `stems/<song_id>/` y `tmp/<tx_id>/` → `ROLLED_BACK`; si no puede verificarse pertenencia exclusiva, mover `stems` (y `tmp` si existe) a cuarentena durable → `QUARANTINED`. |
+| **`IMPORT / PENDING`** | Ausente | Ausente | Presente / Ausente | **Revertir:** fallo previo al paso 6; borrar `tmp/<tx_id>/` (si existe) → `ROLLED_BACK`. |
+| **`IMPORT / COMMITTED`** | Completo | Presente | Cualquiera | **Completar (*roll-forward*):** limpiar `tmp/<tx_id>/` residual y marcador `.tx_id` (si existen) y archivar journal. |
+| **`IMPORT / COMMITTED`** | Completo | Incompleto / Ausente | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción post-commit; no borrar Room ni inventar WAV; aislar canción en `SONG_ERROR` (`ERR-06`), mover `tmp/<tx_id>/` (si existe) a cuarentena durable y declarar inconsistencia recuperable. |
+| **`IMPORT / COMMITTED`** | Parcial / Ausente | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con `COMMITTED` en SQLite; preservar cualquier `stems`/`tmp` en cuarentena durable sin reconstruir ni borrar por inferencia y no exponer canción parcial. |
+| **`IMPORT / ROLLBACK_REQUIRED`** | Completo / Parcial | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con el estado de reversión; no borrar Room ni `stems` válidos; aislar `SONG_ERROR` si `Room` es completo sin WAV; mover artefactos conflictivos (`tmp` / `stems` parciales) a cuarentena durable y declarar inconsistencia recuperable. |
+| **`IMPORT / ROLLBACK_REQUIRED`** | Ausente | Presente / Incompleto | Cualquiera | **Revertir o Cuarentena:** limpiar `tmp/<tx_id>/`; eliminar `stems/<song_id>/` únicamente si el marcador `.tx_id` verifica pertenencia exclusiva a este `tx_id` → `ROLLED_BACK`; de lo contrario mover `stems` a cuarentena durable → `QUARANTINED`. |
+| **`IMPORT / ROLLBACK_REQUIRED`** | Ausente | Ausente | Presente / Ausente | **Revertir:** borrar `tmp/<tx_id>/` (si existe) → `ROLLED_BACK`. |
+| **`IMPORT / ROLLED_BACK`** | Ausente | Ausente | Presente / Ausente | **Completar limpieza:** eliminar `tmp/<tx_id>/` residual (si existe) y depurar registro histórico según política de retención. |
+| **`IMPORT / ROLLED_BACK`** | Ausente | Presente / Incompleto | Cualquiera | **Revertir o Cuarentena:** limpiar `tmp/<tx_id>/`; eliminar `stems/<song_id>/` solo si el marcador `.tx_id` prueba pertenencia exclusiva al `tx_id` revertido; ante cualquier duda mover a cuarentena durable → `QUARANTINED`. |
+| **`IMPORT / ROLLED_BACK`** | Completo / Parcial | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción entre `ROLLED_BACK` y presencia en Room; conservar Room/`stems` sin borrado destructivo, mover `tmp/<tx_id>/` a cuarentena durable y declarar inconsistencia recuperable (`SONG_ERROR` si faltan WAV). |
+| **`IMPORT / QUARANTINED`** | Cualquiera | Cualquiera | Cualquiera | **Mantener cuarentena:** preservar entrada en `quarantine_entries(status = 'OPEN')` hasta resolución explícita del usuario (§7.3.5). |
 
 **Matriz exhaustiva de recuperación para `DELETE` (`tmp` no aplica):**
 
 | Estado del journal | Room | `stems` | `trash` | Acción determinista |
 | :--- | :---: | :---: | :---: | :--- |
-| **`DELETE / PENDING`** | Completo | Presente | Ausente | **Revertir:** el *rename* a `trash` nunca ocurrió; conservar `stems` y marcar `ROLLED_BACK`. |
-| **`DELETE / PENDING`** | Completo | Presente | Presente | **Aislar / Inconsistencia recuperable:** duplicidad inesperada (`stems` y `trash` presentes); conservar `stems` íntegros, mover `trash/<tx_id>/` a cuarentena y declarar inconsistencia recuperable. |
-| **`DELETE / PENDING`** | Completo | Incompleto / Ausente | Presente | **Revertir:** restaurar `trash/<tx_id>/` → `stems/<song_id>/` (verificando integridad de `trash`) y marcar `ROLLED_BACK`. |
-| **`DELETE / PENDING`** | Completo | Incompleto / Ausente | Ausente | **Aislar / Inconsistencia recuperable:** no inventar WAV ni borrar Room; aislar canción en `SONG_ERROR` (`ERR-06`). |
-| **`DELETE / PENDING`** | Parcial | Cualquiera | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar archivos ni asumir borrado exitoso ante grafo Room parcial; preservar `stems`/`trash` en cuarentena y declarar inconsistencia recuperable. |
-| **`DELETE / PENDING`** | Ausente | Ausente | Presente | **Completar:** commit de borrado ya persistido en Room; marcar `COMMITTED` y eliminar `trash/<tx_id>/`. |
-| **`DELETE / PENDING`** | Ausente | Presente / Incompleto | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar `stems/<song_id>/` por inferencia; mover `stems` (y `trash` si existe) a cuarentena y declarar inconsistencia recuperable. |
-| **`DELETE / PENDING`** | Ausente | Ausente | Ausente | **Completar:** borrado ya efectivo en ambos lados; marcar `COMMITTED` y cerrar journal. |
-| **`DELETE / COMMITTED`** | Ausente | Ausente | Presente / Ausente | **Completar:** eliminar `trash/<tx_id>/` si existe y archivar journal. |
-| **`DELETE / COMMITTED`** | Ausente | Presente / Incompleto | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar `stems` a ciegas; mover `stems` a cuarentena, limpiar `trash/<tx_id>/` solo si está vinculado exclusivamente al `tx_id` y declarar inconsistencia recuperable. |
-| **`DELETE / COMMITTED`** | Completo / Parcial | Cualquiera | Cualquiera | **Aislar / Inconsistencia recuperable:** contradicción entre journal `COMMITTED` y presencia en Room; no borrar archivos ni registros, aislar canción (`SONG_ERROR`) y preservar `trash` en cuarentena. |
-| **`DELETE / ROLLBACK_REQUIRED`** | Completo | Incompleto / Ausente | Presente | **Revertir:** restaurar `trash/<tx_id>/` → `stems/<song_id>/` y marcar `ROLLED_BACK`. |
+| **`DELETE / PENDING`** | Completo | Presente | Ausente | **Revertir:** fallo previo al paso 2 (*rename* a `trash`); conservar `stems` y marcar `ROLLED_BACK`. |
+| **`DELETE / PENDING`** | Completo | Incompleto / Ausente | Presente | **Revertir o Cuarentena:** fallo previo al commit Room tras el paso 2; verificar integridad de `trash/<tx_id>/` y restaurar `trash/<tx_id>/` → `stems/<song_id>/` → `ROLLED_BACK` (si `trash` está corrupto, mover a cuarentena durable → `QUARANTINED` + `SONG_ERROR`). |
+| **`DELETE / PENDING`** | Completo | Presente | Presente | **Cuarentena (`QUARANTINED`):** duplicidad inesperada (`stems` y `trash` presentes); conservar `stems` íntegros, mover `trash/<tx_id>/` a cuarentena durable y declarar inconsistencia recuperable. |
+| **`DELETE / PENDING`** | Completo | Incompleto / Ausente | Ausente | **Cuarentena (`QUARANTINED`):** no inventar WAV ni borrar Room; aislar canción en `SONG_ERROR` (`ERR-06`) y registrar `QUARANTINED`. |
+| **`DELETE / PENDING`** | Parcial / Ausente | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con la transacción atómica del paso 3 (`Room` ya no está completo pero el journal sigue `PENDING`); **prohibido** marcar `COMMITTED` o eliminar `trash/<tx_id>/`; mover `stems`/`trash` existentes a cuarentena durable y declarar inconsistencia recuperable. |
+| **`DELETE / COMMITTED`** | Ausente | Ausente | Presente / Ausente | **Completar (*roll-forward*):** borrado confirmado en SQLite; eliminar `trash/<tx_id>/` (si existe) y archivar journal. |
+| **`DELETE / COMMITTED`** | Ausente | Presente / Incompleto | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción post-commit; no borrar `stems` a ciegas; mover `stems` (y `trash` si existe) a cuarentena durable y declarar inconsistencia recuperable. |
+| **`DELETE / COMMITTED`** | Completo / Parcial | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción entre journal `COMMITTED` y presencia en Room; no borrar archivos ni registros, aislar canción (`SONG_ERROR`) y mover `trash` (si existe) a cuarentena durable. |
+| **`DELETE / ROLLBACK_REQUIRED`** | Completo | Incompleto / Ausente | Presente | **Revertir o Cuarentena:** verificar integridad de `trash/<tx_id>/`, restaurar `trash/<tx_id>/` → `stems/<song_id>/` y marcar `ROLLED_BACK` (si `trash` está corrupto → `QUARANTINED` + `SONG_ERROR`). |
 | **`DELETE / ROLLBACK_REQUIRED`** | Completo | Presente | Ausente | **Revertir:** nada que restaurar desde `trash`; conservar `stems` y marcar `ROLLED_BACK`. |
-| **`DELETE / ROLLBACK_REQUIRED`** | Completo | Presente | Presente | **Aislar / Inconsistencia recuperable:** conservar `stems` íntegros, mover `trash/<tx_id>/` a cuarentena y declarar inconsistencia recuperable. |
-| **`DELETE / ROLLBACK_REQUIRED`** | Completo | Incompleto / Ausente | Ausente | **Aislar / Inconsistencia recuperable:** no reconstruir WAV; aislar canción en `SONG_ERROR` (`ERR-06`). |
-| **`DELETE / ROLLBACK_REQUIRED`** | Parcial | Cualquiera | Cualquiera | **Aislar / Inconsistencia recuperable:** no borrar ni sobrescribir archivos sobre Room parcial; preservar artefactos en cuarentena y declarar inconsistencia recuperable. |
-| **`DELETE / ROLLBACK_REQUIRED`** | Ausente | Ausente | Presente | **Completar:** no puede revertirse un borrado ya persistido en Room; completar borrado de `trash/<tx_id>/` y cerrar como `COMMITTED`. |
-| **`DELETE / ROLLBACK_REQUIRED`** | Ausente | Presente / Incompleto | Cualquiera | **Aislar / Inconsistencia recuperable:** mover `stems` (y `trash` si existe) a cuarentena sin borrado destructivo por inferencia. |
-| **`DELETE / ROLLBACK_REQUIRED`** | Ausente | Ausente | Ausente | **Completar:** no quedan datos que restaurar; cerrar journal como `COMMITTED`. |
+| **`DELETE / ROLLBACK_REQUIRED`** | Completo | Presente | Presente | **Cuarentena (`QUARANTINED`):** conservar `stems` íntegros, mover `trash/<tx_id>/` a cuarentena durable y declarar inconsistencia recuperable. |
+| **`DELETE / ROLLBACK_REQUIRED`** | Completo | Incompleto / Ausente | Ausente | **Cuarentena (`QUARANTINED`):** no reconstruir WAV; aislar canción en `SONG_ERROR` (`ERR-06`) y registrar `QUARANTINED`. |
+| **`DELETE / ROLLBACK_REQUIRED`** | Parcial / Ausente | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción con la atomicidad SQLite; **prohibido** marcar `COMMITTED` o eliminar `trash/<tx_id>/`; preservar cualquier `stems`/`trash` en cuarentena durable y declarar inconsistencia recuperable. |
 | **`DELETE / ROLLED_BACK`** | Completo | Presente | Ausente | **Completar limpieza:** restauración confirmada; depurar registro histórico según política de retención. |
-| **`DELETE / ROLLED_BACK`** | Completo | Presente | Presente | **Completar limpieza:** verificar integridad de `stems/<song_id>/`; solo tras confirmarla, eliminar `trash/<tx_id>/` residual y depurar journal. |
-| **`DELETE / ROLLED_BACK`** | Completo | Incompleto / Ausente | Presente | **Revertir o Aislar:** no declarar restauración exitosa; si `trash/<tx_id>/` está íntegro, restaurar `trash` → `stems` y verificar; si no, aislar canción en `SONG_ERROR` (`ERR-06`) y declarar inconsistencia recuperable. |
-| **`DELETE / ROLLED_BACK`** | Completo | Incompleto / Ausente | Ausente | **Aislar / Inconsistencia recuperable:** no declarar restauración exitosa ni borrar Room; aislar canción en `SONG_ERROR` (`ERR-06`). |
-| **`DELETE / ROLLED_BACK`** | Parcial | Cualquiera | Cualquiera | **Aislar / Inconsistencia recuperable:** preservar `stems`/`trash` en cuarentena sin eliminar datos y declarar inconsistencia recuperable. |
-| **`DELETE / ROLLED_BACK`** | Ausente | Presente / Incompleto | Presente / Ausente | **Aislar / Inconsistencia recuperable:** contradicción entre reversión declarada y ausencia en Room; no borrar `stems` ni `trash` a ciegas, mover a cuarentena y declarar inconsistencia recuperable. |
-| **`DELETE / ROLLED_BACK`** | Ausente | Ausente | Presente | **Aislar / Inconsistencia recuperable:** `trash/<tx_id>/` persiste sin registro Room ni posibilidad de restauración a Biblioteca; mover `trash` a cuarentena (sin borrado silencioso) y declarar inconsistencia recuperable. |
-| **`DELETE / ROLLED_BACK`** | Ausente | Ausente | Ausente | **Aislar / Inconsistencia recuperable:** registrar anomalía de journal `ROLLED_BACK` sin datos en ambos lados y archivar entrada sin alterar otras canciones. |
+| **`DELETE / ROLLED_BACK`** | Completo | Presente | Presente | **Completar limpieza o Cuarentena:** verificar integridad de `stems/<song_id>/`; solo tras confirmarla íntegra, eliminar `trash/<tx_id>/` residual y depurar journal (si hay duda, mover `trash` a cuarentena durable → `QUARANTINED`). |
+| **`DELETE / ROLLED_BACK`** | Completo | Incompleto / Ausente | Presente | **Revertir o Cuarentena:** si `trash/<tx_id>/` está íntegro, restaurar `trash` → `stems` y verificar; si no, aislar canción en `SONG_ERROR` (`ERR-06`) y mover `trash` a cuarentena durable → `QUARANTINED`. |
+| **`DELETE / ROLLED_BACK`** | Completo | Incompleto / Ausente | Ausente | **Cuarentena (`QUARANTINED`):** no declarar restauración exitosa ni borrar Room; aislar canción en `SONG_ERROR` (`ERR-06`) y registrar `QUARANTINED`. |
+| **`DELETE / ROLLED_BACK`** | Parcial / Ausente | Cualquiera | Cualquiera | **Cuarentena (`QUARANTINED`):** contradicción entre reversión declarada y estado de Room; mover cualquier `stems`/`trash` existente a cuarentena durable sin borrado por inferencia y declarar inconsistencia recuperable. |
+| **`DELETE / QUARANTINED`** | Cualquiera | Cualquiera | Cualquiera | **Mantener cuarentena:** preservar entrada en `quarantine_entries(status = 'OPEN')` hasta resolución explícita del usuario (§7.3.5). |
 
-**Pasada final de reconciliación de huérfanos:** Tras procesar el journal:
-1. `tmp/` o `trash/` sin entrada activa en `persistence_ops` se eliminan solo si no hay operación abierta ni cuarentena asociada.
-2. `stems/<song_id>/` sin Room: si existe journal dudoso o inconsistencia recuperable abierta, permanece en **cuarentena**; se elimina como huérfano únicamente cuando no hay operación abierta ni evidencia de canción válida.
-3. Canción Room sin WAV: aislamiento `SONG_ERROR` (`ERR-06`); nunca se borra el registro Room en esta pasada.
+**Fase C — Pasada final de reconciliación de huérfanos:** Tras completar Fase A y Fase B:
+1. Un directorio `tmp/<id>/` o `trash/<id>/` sin entrada activa en `persistence_ops` solo puede eliminarse si **tampoco** existe ninguna entrada en `quarantine_entries(status = 'OPEN')` asociada a ese `tx_id` o `song_id`.
+2. Un directorio `stems/<song_id>/` sin fila en Room: si existe cualquier entrada abierta/cuarentenada en `persistence_ops` o `quarantine_entries(status = 'OPEN')` para ese `song_id`, o si contiene archivos WAV válidos sin trazabilidad de `tx_id` revertido, **se mueve a cuarentena durable** (§7.3.5) en lugar de borrarse por inferencia. Solo se purga como huérfano si no existe operación abierta ni cuarentena y está verificado como artefacto temporal descartado.
+3. Canción en Room sin WAV: aislamiento `SONG_ERROR` (`ERR-06`); nunca se borra el registro Room en esta pasada.
 
 #### 7.3.4 Pruebas de interrupción forzada
-Se ejecuta una matriz de interrupción forzada (*kill -9*) en cada punto de corte y transición del journal (`PENDING`, `COMMITTED`, `ROLLBACK_REQUIRED`, `ROLLED_BACK`), cubriendo escritura en `tmp/`, *rename* a `stems/`, commit Room, *rename* a `trash/`, borrado físico post-commit y directorios huérfanos sin entrada en journal. Se incluyen explícitamente: crash **antes** del *rename* a `trash` (`DELETE / PENDING` con `stems` presente y `trash` ausente), `IMPORT / COMMITTED` con grafo Room incompleto, `IMPORT / ROLLBACK_REQUIRED` con Room completo o parcial y `stems` presentes/incompletos, `IMPORT / ROLLED_BACK` con `stems` residuales sin Room válido, `DELETE / ROLLBACK_REQUIRED` sin `trash`, y `DELETE / ROLLED_BACK` sin Room o con `trash` no restaurable. Al reiniciar, el resultado verificado debe ser estado original íntegro, operación completada, o aislamiento/inconsistencia recuperable en cuarentena; nunca un estado mixto ni el borrado destructivo de datos válidos por inferencia.
+Se ejecuta una matriz de interrupción forzada (*kill -9*) en cada punto de corte y transición del journal (`PENDING`, `COMMITTED`, `ROLLBACK_REQUIRED`, `ROLLED_BACK`, `QUARANTINED`), cubriendo escritura en `tmp/`, *rename* a `stems/`, commit Room, *rename* a `trash/`, borrado físico post-commit, escritura en `filesDir/quarantine/` y directorios huérfanos sin entrada en journal. Se incluyen explícitamente estados contradictorios inyectados (`IMPORT / PENDING` con Room completo, `DELETE / PENDING` y `DELETE / ROLLBACK_REQUIRED` con Room ausente) verificando que **jamás** se marcan `COMMITTED` ni se purga `trash/`, sino que pasan a `QUARANTINED` con registro durable en `quarantine_entries`.
+
+#### 7.3.5 Contrato durable de cuarentena (`N-04`)
+1. **Ubicación física canónica:** `filesDir/quarantine/<quarantine_id>/` (dentro del almacenamiento interno privado, `allowBackup="false"`), donde `<quarantine_id>` es un UUID v4 único.
+2. **Estructura en disco:** Cada directorio de cuarentena contiene:
+   - `manifest.json` (escrito atómicamente vía archivo temporal + `fsync` + *rename*): `{ quarantineId, txId?, songId?, originOp, originalPath, reasonCode, createdAtEpochMs, files[] }`.
+   - `artifacts/`: subdirectorio destino al que se mueven mediante *rename* atómico en el mismo sistema de archivos los directorios/WAV preservados (`stems/`, `tmp/` o `trash/`), seguido de `fsync` del directorio padre.
+3. **Registro durable en Room:** Tras mover los artefactos y escribir `manifest.json`, una transacción SQLite única inserta la fila `quarantine_entries(quarantine_id, tx_id, song_id, origin_op, quarantine_path, reason_code, status = 'OPEN', created_at, resolved_at = NULL)` y actualiza `persistence_ops.state = 'QUARANTINED'` (si existe `tx_id` vinculado).
+4. **Descubrimiento y persistencia entre reinicios (Fase B de `recoverOnStartup()`):**
+   - Si ocurrió un crash tras mover los archivos a `filesDir/quarantine/<id>/` pero antes de insertar en `quarantine_entries`, la Fase B escanea `filesDir/quarantine/*`, lee `manifest.json` (o genera metadatos mínimos de recuperación si faltara) e inserta la fila faltante con `status = 'OPEN'` sin eliminar los archivos.
+   - Todas las filas `status = 'OPEN'` se publican en `RecoveryReport.quarantined[]` en **cada** arranque hasta ser resueltas explícitamente, haciéndolas visibles en `UI-01` (banner) y `UI-10` (panel de persistencia) mediante `ObserveStartupRecovery` → `StartupRecoveryView`.
+5. **Política de resolución y retención:**
+   - **Prohibida la purga automática por tiempo o reinicio:** Ninguna entrada `OPEN` en `filesDir/quarantine/` se elimina automáticamente, evitando pérdida silenciosa de audio del músico.
+   - **Acciones explícitas del usuario en `UI-10` (vía casos de uso de dominio sobre `API-13`):** (a) `exportQuarantineDiagnostics(quarantineId)` para exportar localmente `manifest.json` y logs (100% *offline*); y (b) `purgeQuarantineEntry(quarantineId)` tras confirmación explícita, que borra `filesDir/quarantine/<quarantine_id>/` y actualiza `quarantine_entries(status = 'PURGED', resolved_at = now)`.
+   - **Retención de metadatos históricos:** Las filas cerradas (`quarantine_entries.status = 'PURGED'` y `persistence_ops` archivadas en `COMMITTED`/`ROLLED_BACK`) pueden depurarse tras `30` días conservando al menos los últimos `100` registros para diagnóstico local.
 
 ---
 
@@ -494,31 +515,35 @@ Se ejecuta una matriz de interrupción forzada (*kill -9*) en cada punto de cort
   - `minSdk = 30` (Android 11)
   - `targetSdk = 35` (Android 15 — aplica formalmente el endurecimiento de tipos/permisos FGS de Android 14 y las restricciones de *Audio Focus* en segundo plano de Android 15)
   - `compileSdk = 35`
-- **Declaración obligatoria en `AndroidManifest.xml` (con exclusión verificada de red):**
+- **Declaración obligatoria en `AndroidManifest.xml` (con declaración explícita de namespaces `android` y `tools` y exclusión verificada de red, `N-08`):**
   ```xml
-  <!-- Permisos obligatorios de Foreground Service (Android 11–15+, API 34+ exige permisos por tipo) -->
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+      xmlns:tools="http://schemas.android.com/tools">
 
-  <!-- Permisos de ejecución -->
-  <uses-permission android:name="android.permission.RECORD_AUDIO" />
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+      <!-- Permisos obligatorios de Foreground Service (Android 11–15+, API 34+ exige permisos por tipo) -->
+      <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+      <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+      <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+      <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-  <!-- Capacidad hardware USB Host (OTG) -->
-  <uses-feature android:name="android.hardware.usb.host" android:required="true" />
+      <!-- Permisos de ejecución -->
+      <uses-permission android:name="android.permission.RECORD_AUDIO" />
+      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-  <!-- Exclusión defensiva de permisos de red (verificada también sobre merged manifest) -->
-  <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+      <!-- Capacidad hardware USB Host (OTG) -->
+      <uses-feature android:name="android.hardware.usb.host" android:required="true" />
 
-  <application android:allowBackup="false">
-      <service
-          android:name=".AudioSessionForegroundService"
-          android:exported="false"
-          android:foregroundServiceType="mediaPlayback|microphone" />
-  </application>
+      <!-- Exclusión defensiva de permisos de red (verificada también sobre merged manifest) -->
+      <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+      <application android:allowBackup="false">
+          <service
+              android:name=".AudioSessionForegroundService"
+              android:exported="false"
+              android:foregroundServiceType="mediaPlayback|microphone" />
+      </application>
+  </manifest>
   ```
 - **Orden normativo de inicio en primer plano (`FGS → AudioFocus → Stream`):**
   1. **Inicio del *Foreground Service* desde primer plano:** Mientras la `Activity` está visible/interactiva (*top/resumed*), se invoca `ContextCompat.startForegroundService()` y el servicio llama inmediatamente a `startForeground(id, notification, serviceTypeMask)`:
@@ -618,11 +643,11 @@ Tanto ante cualquier evento de desconexión USB como durante el cierre controlad
 
 ## 11. Matriz de trazabilidad arquitectónica
 
-| Componente / Subsistema (`03` v1.6) | Requisitos SRS (`02` v2.10) | Controles de Seguridad y Riesgos (`04` v1.5) | Charter (`01` v1.9) |
+| Componente / Subsistema (`03` v1.7) | Requisitos SRS (`02` v2.11) | Controles de Seguridad y Riesgos (`04` v1.6) | Charter (`01` v1.10) |
 | :--- | :--- | :--- | :--- |
-| **`:core-data` (`WavParser` PCM+Extensible, `MonoDownmixer`, Room v1 + CAS `configVersion` + journal `persistence_ops`)** | `DAT-01..06`, `RF-01..07`, `RF-12`, `RF-28`, `ERR-05`, `ERR-06`, `RNF-12`, `RNF-16` | `CTRL-P01`, `CTRL-P02`, `CTRL-D03`, `THR-02`, `THR-04..06`, `THR-11`, `R-05`, `R-09` | `OD-06`, `OD-07`, `AC-01`, `AC-02` |
+| **`:core-data` (`WavParser` PCM+Extensible+límites, `MonoDownmixer`, Room v1 + `REAL NULL` `-∞` + CAS `configVersion` + journal `persistence_ops` + `quarantine_entries`)** | `DAT-01..06`, `RF-01..07`, `RF-12`, `RF-24`, `RF-28`, `ERR-05`, `ERR-06`, `RNF-12`, `RNF-16` | `CTRL-P01`, `CTRL-P02`, `CTRL-D03`, `THR-02`, `THR-04..06`, `THR-11`, `R-05`, `R-09` | `OD-06`, `OD-07`, `AC-01`, `AC-02` |
 | **`:core-domain` (`TransportStateMachine`, Validador 3 entidades, Cola serial por canción)** | `RF-08..18`, `RF-20..28`, `ERR-01..03`, `ERR-11` | `CTRL-P04`, `CTRL-P08`, `CTRL-R01`, `CTRL-R02`, `CTRL-R04`, `THR-07`, `R-08` | `OD-02`, `OD-08`, `AC-03`, `AC-05` |
-| **`:native-audio-engine` (`StemDiskStreamer`, Triple-Buffer *wait-free* 3 slots, Hilo RT *lock-free*)** | `RF-15`, `ERR-07`, `ERR-08`, `RNF-01..08`, `RNF-10` | `CTRL-P03`, `CTRL-D01`, `CTRL-D06`, `THR-15`, `THR-17`, `R-02`, `R-05` | `OD-10`, `OD-11`, `AC-08`, `AC-11` |
+| **`:native-audio-engine` (`StemDiskStreamer`, Triple-Buffer *lock-free* 3 slots `is_always_lock_free`, Hilo RT *lock-free*)** | `RF-15`, `ERR-07`, `ERR-08`, `RNF-01..08`, `RNF-10` | `CTRL-P03`, `CTRL-D01`, `CTRL-D06`, `THR-15`, `THR-17`, `R-02`, `R-05` | `OD-10`, `OD-11`, `AC-08`, `AC-11` |
 | **`:native-audio-engine` (`RoutingMatrix`, `OutputProtectionChain`, `DigitalTapSink`)** | `RF-21..34`, `RNF-09` | `CTRL-P04`, `CTRL-P05`, `CTRL-D04`, `THR-12`, `THR-18`, `R-07`, `R-08` | `OD-02..05`, `OD-12`, `AC-04`, `AC-05`, `AC-07` |
 | **`:native-audio-engine` + `:core-audio-bridge` (`IAudioDeviceBackend`, `UsbHardwareCoordinator`, `generationId`)** | `RF-29`, `RF-30`, `RF-35`, `RF-37`, `ERR-01..03`, `ERR-09`, `ERR-11`, `INT-02`, `INT-03` | `CTRL-P06`, `CTRL-D02`, `CTRL-R01`, `CTRL-R02`, `THR-01`, `THR-03`, `THR-14`, `THR-18`, `R-01`, `R-04`, `R-10` | `OD-01`, `AC-06`, `AC-09`, `R-01`, `R-04` |
 | **`:core-audio-bridge` (`AudioSessionForegroundService` `targetSdk 35`, `TelemetryLogger`)** | `RF-36`, `RF-37`, `ERR-04`, `ERR-09`, `RNF-13`, `RNF-15` | `CTRL-P07`, `CTRL-D01`, `CTRL-R03`, `THR-09`, `THR-10`, `THR-16`, `R-03`, `R-06`, `R-11` | `OD-09`, `AC-06`, `AC-08`, `R-03`, `R-06` |
@@ -636,11 +661,12 @@ Tanto ante cualquier evento de desconexión USB como durante el cierre controlad
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.6` | **Pendiente de aprobación** | Product Owner / Líder de Arquitectura | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.7` | **Pendiente de aprobación** | Product Owner / Líder de Arquitectura | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
 
 ### 12.2 Historial de cambios
 
 | Versión | Fecha | Autor | Descripción |
 | :---: | :---: | :--- | :--- |
 | `1.5` | 2026-12-12 | Equipo de Ingeniería / Arquitectura | Versión base previa al QA documental general. |
-| `1.6` | 2026-12-13 | Equipo de Ingeniería / Arquitectura | Correcciones del QA general (`QA-01`, `QA-03`, `QA-04`, `QA-05`, `QA-06`, `QA-07`, `QA-08`, `QA-09`, `QA-11`, `QA-13`, `QA-14`): protocolo de reclamación Triple-Buffer *wait-free* de 3 slots con `exchange(acq_rel)`; secuencia normativa única de 4 pasos de invalidación `generationId` USB; esquema físico Room v1 completo (FK compuesta `mix_sends(song_id, bus_type)`, campos `is_click_muted`/`selected_physical_input_index`/`input_gain_db`/`input_muted`/`config_version`, índices, mapeo y migraciones); separación Stem vs. Entrada Lógica; `minSdk 30`/`targetSdk 35`/`compileSdk 35`, manifiesto FGS completo, orden `FGS → AudioFocus → Stream` y tabla `AudioFocus`; aceptación de `WAVE_FORMAT_EXTENSIBLE` PCM en `WavParser`; criterios nativos isócronos (`usbdevfs`) para Candidato B de `OD-01`; armonización de journal y registro auditable de aprobación. |
+| `1.6` | 2026-12-13 | Equipo de Ingeniería / Arquitectura | Correcciones del QA general (`QA-01`, `QA-03`, `QA-04`, `QA-05`, `QA-06`, `QA-07`, `QA-08`, `QA-09`, `QA-11`, `QA-13`, `QA-14`): protocolo de reclamación Triple-Buffer de 3 slots con `exchange(acq_rel)`; secuencia normativa única de 4 pasos de invalidación `generationId` USB; esquema físico Room v1 completo; separación Stem vs. Entrada Lógica; `minSdk 30`/`targetSdk 35`/`compileSdk 35`, manifiesto FGS, orden `FGS → AudioFocus → Stream` y tabla `AudioFocus`; aceptación de `WAVE_FORMAT_EXTENSIBLE` PCM en `WavParser`; criterios nativos isócronos (`usbdevfs`) para Candidato B de `OD-01`; armonización de journal y registro auditable de aprobación. |
+| `1.7` | 2026-12-13 | Equipo de Ingeniería / Arquitectura | Cierre de `QA-09` y hallazgos `N-01`..`N-04`, `N-06`..`N-09`: sustitución de la afirmación *wait-free* por garantía ***lock-free*** con `static_assert(is_always_lock_free)` y prueba exacta *reads-from*/*synchronizes-with* + inicialización previa a `API-09.start()` (§3.1); eliminación de todas las filas de §7.3.3 que promovían `PENDING`/`ROLLBACK_REQUIRED` a `COMMITTED`; codificación uniforme `REAL NULL` = `-∞` → `0.0f` para `source_gain_db`, `send_gain_db` e `input_gain_db` (eliminando `-144.0`, §7.2.2); contrato durable completo de cuarentena (`filesDir/quarantine/<quarantine_id>/`, `manifest.json`, `persistence_ops.state = QUARANTINED`, tabla `quarantine_entries`, descubrimiento en arranque y purga explícita, §7.3.5); validaciones normativas WAV (`18 + cbSize ≤ fmtChunkSize`, `dataChunkSize > 0`, `dataChunkSize % BlockAlign == 0`, §7.3.1); resumen §7.1 completado; elemento raíz `<manifest xmlns:android=... xmlns:tools=...>` en §8.1. |
