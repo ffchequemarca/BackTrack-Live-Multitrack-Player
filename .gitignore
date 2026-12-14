@@ -20,3 +20,7 @@ local.properties
 captures/
 .cxx/
 .externalNativeBuild/
+
+# Web prototype dependencies and production output
+node_modules/
+dist/
