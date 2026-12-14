@@ -665,6 +665,6 @@ Al iniciar la app en frío, `StageModeState` **DEBE** arrancar en `inactive` (el
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
 | `1.16` | **Aprobada — Línea base funcional congelada** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
-| `1.17` | **Aprobada — Actualización visual (`CR-D06-02`, sin impacto funcional/SRS/API)** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-14 | `DEC-CR-D06-02-20261214` | Pendiente de commit en rama vigente *(no altera `docs-baseline-v1.0` funcional)* |
+| `1.17` | **Aprobada — Actualización visual (`CR-D06-02`, sin impacto funcional/SRS/API)** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-14 | `DEC-CR-D06-02-20261214` | `8288140` · rama `figma/show-crab-0e14` *(no altera `docs-baseline-v1.0` funcional)* |
 
 *Fin del Documento 06 — Wireframes y Diseño UI/UX v1.17 (Actualización visual aprobada `DEC-CR-D06-02-20261214` sobre línea base funcional congelada `DEC-BL-BTL-MP-001-20261213`).*
