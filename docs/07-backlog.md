@@ -5,10 +5,10 @@
 | **Project ID** | `BTL-MP-001` |
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `07-backlog.md` — Backlog de Ingeniería y Plan de Entrega |
-| **Versión** | `1.1` |
-| **Estado de revisión** | Candidato a revisión QA (cierre de `QA-09` y `N-01`..`N-09`) |
+| **Versión** | `1.2` |
+| **Estado de revisión** | Candidato a revisión QA (resolución de `N-10`, `N-11` y `N-12`) |
 | **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §6)* |
-| **Documentos base** | `01-vision-y-alcance.md` (`v1.10`) · `02-srs.md` (`v2.11`) · `03-arquitectura.md` (`v1.7`) · `04-riesgos-amenazas.md` (`v1.6`) · `05-contratos-api.md` (`v1.18`) · `06-wireframes-ui-ux.md` (`v1.14`) |
+| **Documentos base** | `01-vision-y-alcance.md` (`v1.11`) · `02-srs.md` (`v2.12`) · `03-arquitectura.md` (`v1.8`) · `04-riesgos-amenazas.md` (`v1.7`) · `05-contratos-api.md` (`v1.19`) · `06-wireframes-ui-ux.md` (`v1.15`) |
 | **Estado de viabilidad** | `OD-01` abierto — todos los ítems específicos de 4 salidas (`UMC404HD`) están bloqueados por el gate `EP-00` (`BKL-001`); la entrega de `UMC22` (2 salidas) no queda bloqueada |
 | **Fecha** | 13 de diciembre de 2026 |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`, Kotlin + C++17/20 vía JNI/NDK, 100% *offline*) |
@@ -24,12 +24,12 @@ Este documento traduce los requisitos normativos del paquete documental (`01` a 
 
 ### 1.2 Reglas de gobierno y priorización
 1. **Respeto estricto al Gate `OD-01`:** Ningún ítem que comprometa soporte certificado de **4 salidas independientes (`UMC404HD`)** puede cerrarse como `Done` antes del acta formal de cierre de **`BKL-001` (Spike `OD-01`)**. La ruta de **`UMC22` (2 salidas)** avanza en paralelo sin bloqueo.
-2. **Prioridades alineadas a la matriz `P × I` de `04-riesgos-amenazas.md` (`v1.6`):**
+2. **Prioridades alineadas a la matriz `P × I` de `04-riesgos-amenazas.md` (`v1.7`):**
    - **P0 (Bloqueante / Ruta crítica):** Viabilidad `OD-01`, seguridad de tiempo real, aislamiento digital, protección `-6 dBFS`, desconexión USB segura `≤ 50 ms`, operación *offline* y estabilidad.
    - **P1 (Obligatorio MVP):** Ingesta WAV + Room v1 + journal/cuarentena durable, transporte, mezcla/ruteo 1:1, Foreground Service `targetSdk 35`, Modo Escenario y telemetría.
    - **P2 (Cierre MVP / Regresión):** Ergonomía avanzada, exportación de diagnósticos y verificación ampliada.
 3. **Definición de Terminado (*Definition of Done* — DoD):**
-   - Implementación en los módulos aprobados de `03-arquitectura.md` (`v1.7`), respetando fronteras de capa (`05-contratos-api.md` `v1.18`).
+   - Implementación en los módulos aprobados de `03-arquitectura.md` (`v1.8`), respetando fronteras de capa (`05-contratos-api.md` `v1.19`).
    - Pruebas unitarias, de integración y de conformidad (`TST-API-*`) en verde.
    - Cero permisos `INTERNET`/`ACCESS_NETWORK_STATE` en el *merged manifest* (`RNF-11`).
    - Evidencia registrada para los criterios `AC-*` / `VER-ERR-11` vinculados (con unidad de certificación cuando aplique).
@@ -52,7 +52,7 @@ flowchart LR
     EP00 -. "Corridas 3 y 4" .-> EP07
 ```
 
-| Épica | Nombre | Prioridad | Condicionada a `OD-01` | Módulos principales (`03` v1.7) |
+| Épica | Nombre | Prioridad | Condicionada a `OD-01` | Módulos principales (`03` v1.8) |
 | :---: | :--- | :---: | :---: | :--- |
 | **EP-00** | Gate técnico obligatorio: *Spike* multicanal `OD-01` (`UMC404HD`) | **P0** | Gate origen | Prototipo NDK / `:native-audio-engine` |
 | **EP-01** | Fundación del proyecto Android, SDK 35 y build 100% *offline* | **P0** | No | `:app`, Gradle multimódulo |
@@ -88,10 +88,10 @@ flowchart LR
 
 | ID | Ítem / Historia técnica | Pri. | Dependencias | Requisitos / Riesgos | Criterios de cierre / Evidencia |
 | :---: | :--- | :---: | :---: | :--- | :--- |
-| **BKL-020** | **Implementar `WavParser` defensivo (64-bit) con soporte `WAVE_FORMAT_PCM`, `WAVE_FORMAT_EXTENSIBLE` PCM y límites normativos (`N-06`):** validar `fileSize ≥ 44`, `RIFF`/`WAVE`/`fmt `/`data` y `8 + riffChunkSize ≤ fileSize` en 64-bit sin signo; recorrido con *padding* y `MAX_UNKNOWN_CHUNKS = 64`; aceptar `AudioFormat == 1` (`fmtChunkSize ≥ 16`) y `AudioFormat == 0xFFFE` (`fmtChunkSize ≥ 40`, `cbSize ≥ 22`, `18 + cbSize ≤ fmtChunkSize`, `KSDATAFORMAT_SUBTYPE_PCM`, `ValidBitsPerSample == BitsPerSample ∈ {16, 24}`, `dwChannelMask` válido); exigir `dataChunkSize > 0` y `dataChunkSize % BlockAlign == 0`; rechazar IEEE Float, comprimidos y estructuras truncadas. | **P1** | `BKL-010` | `RF-01`, `RF-02`, `RF-03`, `ERR-05`, `THR-02`, `THR-06`, `CTRL-P01`, `R-09` | `TST-API-02-IMPORT-NEG`, `TST-API-02-IMPORT-WAV-FORMAT`, suite de *fuzzing* sin *crash*. |
+| **BKL-020** | **Implementar `WavParser` defensivo (64-bit) con soporte `WAVE_FORMAT_PCM`, `WAVE_FORMAT_EXTENSIBLE` PCM, lista blanca `dwChannelMask` y límites normativos (`N-06`, `N-12`):** validar `fileSize ≥ 44`, `RIFF`/`WAVE`/`fmt `/`data` y `8 + riffChunkSize ≤ fileSize` en 64-bit sin signo; recorrido con *padding* y `MAX_UNKNOWN_CHUNKS = 64`; aceptar `AudioFormat == 1` (`fmtChunkSize ≥ 16`) y `AudioFormat == 0xFFFE` (`fmtChunkSize ≥ 40`, `cbSize ≥ 22`, `18 + cbSize ≤ fmtChunkSize`, `KSDATAFORMAT_SUBTYPE_PCM`, `ValidBitsPerSample == BitsPerSample ∈ {16, 24}`, y `dwChannelMask` estrictamente en `{0x00000000, 0x00000004}` para mono o `{0x00000000, 0x00000003}` para estéreo `L/R`); exigir `dataChunkSize > 0` y `dataChunkSize % BlockAlign == 0`; rechazar IEEE Float, comprimidos, máscaras de altavoces incompatibles/bits reservados y estructuras truncadas. | **P1** | `BKL-010` | `RF-01`, `RF-02`, `RF-03`, `ERR-05`, `THR-02`, `THR-06`, `CTRL-P01`, `R-09` | `TST-API-02-IMPORT-NEG`, `TST-API-02-IMPORT-WAV-FORMAT`, suite de *fuzzing* sin *crash*. |
 | **BKL-021** | **Implementar `MonoDownmixer` determinista y escritura WAV mono canónico:** convertir archivos estéreo mediante $Mono = 0.5(L+R)$ en `float32`/`float64` con redondeo determinista y *clamping* estricto (sin *wrap-around*), escribiendo siempre WAV mono canónico `AudioFormat == 1` en almacenamiento privado sin alterar el archivo SAF externo. | **P1** | `BKL-020` | `RF-04`, `RF-06`, `OD-06`, `OD-07`, `THR-05`, `AC-01` | `TST-API-02-DOWNMIX` (L=R, oposición de fase, `0 dBFS`, original intacto). |
-| **BKL-022** | **Implementar modelo físico Room v1 (`schemaVersion = 1`), codificación uniforme `-∞` (`REAL NULL`) y tabla `quarantine_entries` (`N-03`, `N-04`):** crear entidades/DAOs para `songs` (con `is_click_muted`, `selected_physical_input_index`, `input_gain_db REAL NULL`, `input_muted`, `config_version`), `stems` (`source_gain_db REAL NULL`, `UNIQUE(song_id, stem_id)`, índice parcial 1 Click), `bus_routes` (índice parcial `UNIQUE` 1:1), `mix_sends` (`send_gain_db REAL NULL`, PK `(song_id, stem_id, bus_type)` con FKs compuestas), `setlists`, `setlist_items`, `persistence_ops` (incluyendo estado `QUARANTINED`) y `quarantine_entries`; habilitar `PRAGMA foreign_keys = ON`, `exportSchema = true` y prohibir `fallbackToDestructiveMigration()` en *release*. | **P1** | `BKL-010` | `DAT-01..05`, `RF-21`, `RF-24`, `RF-28`, `03` §7.2, `API-02`, `API-03`, `API-05` | Pruebas de esquema Room, integridad referencial FK, cascadas, `TST-API-05-ROUNDTRIP` y `TST-API-05-GAIN-SILENCE`. |
-| **BKL-023** | **Implementar `IAudioPersistenceJournal` (`API-13`), recuperación alineada al commit SQLite y cuarentena durable (`N-02`, `N-04`):** implementar `beginImport`/`.tx_id`+`fsync`/`publishImportFiles`/`commitImport`, `beginDelete`/`moveSongToTrash`/`commitDelete`/`purgeTrashAfterCommit`, la matriz exhaustiva de `03` §7.3.3 (prohibiendo promover `PENDING`/`ROLLBACK_REQUIRED` a `COMMITTED`), el contrato durable de `filesDir/quarantine/<id>/` (`manifest.json` + `artifacts/` + `quarantine_entries`), reconciliación en Fases A/B/C, `listOpenQuarantines`/`exportQuarantineDiagnostics`/`purgeQuarantineEntry` y `ObserveStartupRecovery` → `StartupRecoveryView`. | **P1** | `BKL-021`, `BKL-022` | `RF-05`, `RF-07`, `RF-12`, `RNF-12`, `ERR-06`, `THR-04`, `CTRL-P02`, `CTRL-D03`, `ADR-05`, `API-02`, `API-13` | `TST-API-02-IMPORT-OK`, `TST-API-02-IMPORT-CARD`, `TST-API-13-KILL`, `TST-API-13-QUARANTINE-DURABLE`. |
+| **BKL-022** | **Implementar modelo físico Room v1 (`schemaVersion = 1`), `PRAGMA synchronous = FULL`, codificación uniforme `-∞` (`REAL NULL`) y tabla `quarantine_entries` (`N-03`, `N-04`, `N-10`, `N-11`):** crear entidades/DAOs para `songs` (con `is_click_muted`, `selected_physical_input_index`, `input_gain_db REAL NULL`, `input_muted`, `config_version`), `stems` (`source_gain_db REAL NULL`, `UNIQUE(song_id, stem_id)`, índice parcial 1 Click), `bus_routes` (índice parcial `UNIQUE` 1:1), `mix_sends` (`send_gain_db REAL NULL`, PK `(song_id, stem_id, bus_type)` con FKs compuestas), `setlists`, `setlist_items`, `persistence_ops` (incluyendo `QUARANTINED` y terminal `QUARANTINE_RESOLVED`) y `quarantine_entries` (`OPEN`/`PURGING`/`PURGED`, `updated_at`, índice `(tx_id, status)`); habilitar `PRAGMA foreign_keys = ON`, `PRAGMA synchronous = FULL`, `exportSchema = true` y prohibir `fallbackToDestructiveMigration()` en *release*. | **P1** | `BKL-010` | `DAT-01..05`, `RF-21`, `RF-24`, `RF-28`, `03` §7.2, `API-02`, `API-03`, `API-05` | Pruebas de esquema Room, integridad referencial FK, cascadas, `TST-API-05-ROUNDTRIP` y `TST-API-05-GAIN-SILENCE`. |
+| **BKL-023** | **Implementar `IAudioPersistenceJournal` (`API-13`), helper POSIX `fsyncDir`, recuperación ante corte de energía y purga recuperable de cuarentena (`N-02`, `N-04`, `N-10`, `N-11`):** implementar `fsyncDir(path)` (`O_RDONLY \| O_DIRECTORY` + `fsync`) aplicado a directorios padre origen/destino tras cada `rename`/`unlink`/`rmdir`; `beginImport`/`.tx_id`+`fsync`+`fsyncDir`/`publishImportFiles`/`commitImport`, `beginDelete`/`moveSongToTrash`/`commitDelete`/`purgeTrashAfterCommit`; la matriz exhaustiva de `03` §7.3.3 (prohibiendo promover `PENDING`/`ROLLBACK_REQUIRED` a `COMMITTED`); contrato durable `filesDir/quarantine/<id>/` (`manifest.json` + `artifacts/` + `quarantine_entries`) con purga recuperable en 3 pasos (`OPEN` → `PURGING` → `PURGED` + transición atómica del padre a `QUARANTINE_RESOLVED` al cerrarse la última hermana de `tx_id`), Fase B con *roll-forward* de `PURGING` y `artifactsMissing` sin auto-purga, retención de `QUARANTINE_RESOLVED`, y `ObserveStartupRecovery` → `StartupRecoveryView`. | **P1** | `BKL-021`, `BKL-022` | `RF-05`, `RF-07`, `RF-12`, `RNF-12`, `ERR-06`, `THR-04`, `CTRL-P02`, `CTRL-D03`, `ADR-05`, `API-02`, `API-13` | `TST-API-02-IMPORT-OK`, `TST-API-02-IMPORT-CARD`, `TST-API-13-KILL` (incluyendo barreras POSIX + corte de energía en Redmi 10 eMMC), `TST-API-13-QUARANTINE-DURABLE` (incluyendo interrupciones en purga y múltiples entradas por `tx_id`). |
 
 ---
 
@@ -161,7 +161,7 @@ flowchart LR
 
 ## 5. Matriz de trazabilidad con `01`–`06`
 
-| Bloque funcional / riesgo | Ítems de Backlog (`07`) | SRS (`02` v2.11) | Riesgos (`04` v1.6) | Contratos (`05` v1.18) | UI/UX (`06` v1.14) |
+| Bloque funcional / riesgo | Ítems de Backlog (`07`) | SRS (`02` v2.12) | Riesgos (`04` v1.7) | Contratos (`05` v1.19) | UI/UX (`06` v1.15) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Gate `OD-01` y USB multicanal** | `BKL-001`, `BKL-040`, `BKL-041`, `BKL-043`, `BKL-072` | `RF-22(b)`, `RF-35`, `ERR-01..03`, `INT-02` | `R-01`, `R-04`, `R-10`, `VC-01`, `VC-02` | `API-09`, `API-10`, `API-14` | `UI-09`, `UI-11` |
 | **Ingesta WAV, Room v1 y journal** | `BKL-020`..`BKL-023` | `DAT-01..05`, `RF-01..07`, `RF-12`, `ERR-05`, `ERR-06`, `RNF-12` | `THR-02`, `THR-04..06`, `THR-11`, `R-09` | `API-02`, `API-05`, `API-13` | `UI-01`, `UI-02`, `UI-10` |
@@ -177,7 +177,7 @@ flowchart LR
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.1` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.2` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
 
 ### 6.2 Historial de cambios
 
@@ -185,5 +185,6 @@ flowchart LR
 | :---: | :---: | :--- | :--- |
 | `1.0` | 2026-12-13 | Equipo de Ingeniería | Creación inicial del Documento 07 para cerrar `QA-12` y completar el paquete documental de `BTL-MP-001`. |
 | `1.1` | 2026-12-13 | Equipo de Ingeniería | Cierre de `QA-09` y hallazgos `N-01`..`N-09`: actualización de `BKL-031` a Triple-Buffer *lock-free* (`static_assert(is_always_lock_free)`), `BKL-020` con límites normativos WAV, `BKL-022` con `REAL NULL` para `-∞` y `quarantine_entries`, `BKL-023` con cuarentena durable y matriz alineada al commit SQLite; sincronización con `01` v1.10, `02` v2.11, `03` v1.7, `04` v1.6, `05` v1.18 y `06` v1.14. |
+| `1.2` | 2026-12-13 | Equipo de Ingeniería | Resolución de `N-10`, `N-11` y `N-12`: actualización de `BKL-020` con lista blanca estricta `dwChannelMask`, `BKL-022` con `PRAGMA synchronous = FULL`, `QUARANTINE_RESOLVED` y `PURGING`/`updated_at`, y `BKL-023` con helper POSIX `fsyncDir`, pruebas de corte de energía en Redmi 10 eMMC y purga recuperable en 3 pasos; sincronización con `01` v1.11, `02` v2.12, `03` v1.8, `04` v1.7, `05` v1.19 y `06` v1.15. |
 
-*Fin del Documento 07 — Backlog de Ingeniería y Plan de Entrega v1.1 (candidato a revisión).*
+*Fin del Documento 07 — Backlog de Ingeniería y Plan de Entrega v1.2 (candidato a revisión).*

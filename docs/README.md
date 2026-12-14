@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Project ID** | `BTL-MP-001` |
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional — MVP v1.0)* |
-| **Índice** | `docs/README.md` (`v1.1`) |
+| **Índice** | `docs/README.md` (`v1.2`) |
 | **Fecha de actualización** | 13 de diciembre de 2026 |
 | **Estado del repositorio** | Paquete de especificación de ingeniería bajo control de versiones (sin código fuente Android/C++ ni suite ejecutable todavía en este checkout) |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`, Kotlin + C++17/20 vía JNI/NDK, 100% *offline*) |
@@ -32,13 +32,13 @@ En caso de conflicto entre documentos, prevalece el documento de mayor jerarquí
 
 | # | Documento | Archivo | Versión | Estado de revisión | Estado de aprobación | Responsable |
 | :---: | :--- | :--- | :---: | :--- | :--- | :--- |
-| **01** | **Visión y Alcance (Project Charter)** | [`01-vision-y-alcance.md`](./01-vision-y-alcance.md) | **`1.10`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner | Product Owner / Ingeniería |
-| **02** | **Especificación de Requisitos (SRS)** | [`02-srs.md`](./02-srs.md) | **`2.11`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner *(criterio técnico `RNF-09` aprobado en `DEC-RNF-09-20261209`)* | Product Owner / Ingeniería |
-| **03** | **Arquitectura y Diseño del Sistema** | [`03-arquitectura.md`](./03-arquitectura.md) | **`1.7`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner / Arquitectura | Ingeniería / Arquitectura |
-| **04** | **Riesgos y Modelado de Amenazas** | [`04-riesgos-amenazas.md`](./04-riesgos-amenazas.md) | **`1.6`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner | Ingeniería / Seguridad |
-| **05** | **Contratos de API e Interfaces Internas** | [`05-contratos-api.md`](./05-contratos-api.md) | **`1.18`** | Candidato a revisión QA (`QA-01`..`QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner (`AC-D05-14`) | Ingeniería / Arquitectura |
-| **06** | **Wireframes y Diseño UI/UX** | [`06-wireframes-ui-ux.md`](./06-wireframes-ui-ux.md) | **`1.14`** | Candidato a revisión QA (`QA-01`..`QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner | Producto / UI/UX |
-| **07** | **Backlog de Ingeniería y Plan de Entrega** | [`07-backlog.md`](./07-backlog.md) | **`1.1`** | Candidato a revisión QA (`QA-12`, `QA-14`, `N-01`..`N-09`) | Pendiente de aprobación formal del Product Owner | Product Owner / Ingeniería |
+| **01** | **Visión y Alcance (Project Charter)** | [`01-vision-y-alcance.md`](./01-vision-y-alcance.md) | **`1.11`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner | Product Owner / Ingeniería |
+| **02** | **Especificación de Requisitos (SRS)** | [`02-srs.md`](./02-srs.md) | **`2.12`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner *(criterio técnico `RNF-09` aprobado en `DEC-RNF-09-20261209`)* | Product Owner / Ingeniería |
+| **03** | **Arquitectura y Diseño del Sistema** | [`03-arquitectura.md`](./03-arquitectura.md) | **`1.8`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner / Arquitectura | Ingeniería / Arquitectura |
+| **04** | **Riesgos y Modelado de Amenazas** | [`04-riesgos-amenazas.md`](./04-riesgos-amenazas.md) | **`1.7`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner | Ingeniería / Seguridad |
+| **05** | **Contratos de API e Interfaces Internas** | [`05-contratos-api.md`](./05-contratos-api.md) | **`1.19`** | Candidato a revisión QA (`QA-01`..`QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner (`AC-D05-14`) | Ingeniería / Arquitectura |
+| **06** | **Wireframes y Diseño UI/UX** | [`06-wireframes-ui-ux.md`](./06-wireframes-ui-ux.md) | **`1.15`** | Candidato a revisión QA (`QA-01`..`QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner | Producto / UI/UX |
+| **07** | **Backlog de Ingeniería y Plan de Entrega** | [`07-backlog.md`](./07-backlog.md) | **`1.2`** | Candidato a revisión QA (`QA-12`, `QA-14`, `N-01`..`N-12`) | Pendiente de aprobación formal del Product Owner | Product Owner / Ingeniería |
 
 ---
 
