@@ -6,8 +6,8 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `01-vision-y-alcance.md` — Documento Rector |
 | **Versión** | `1.12` |
-| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14` y `N-01`..`N-13`) |
-| **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §11)* |
+| **Estado de revisión** | Verificado por QA (`QA-01`..`QA-14` y `N-01`..`N-13` cerrados) |
+| **Estado de aprobación** | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, ver §11) |
 | **Estado de viabilidad** | `OD-01` abierto — gate técnico obligatorio |
 | **Estado de certificación UMC404HD** | Pendiente de resultados de `OD-01` |
 | **Fecha** | 13 de diciembre de 2026 |
@@ -335,7 +335,7 @@ Este documento actúa como fuente normativa para los seis documentos derivados d
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.12` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.12` | **Aprobada — Línea base congelada** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
 
 ### 11.2 Historial de cambios
 

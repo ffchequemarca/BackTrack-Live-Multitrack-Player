@@ -6,9 +6,9 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `03-arquitectura.md` — Arquitectura y Diseño del Sistema |
 | **Versión** | `1.9` |
-| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14` y `N-01`..`N-13`) |
-| **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §12)* |
-| **Documentos base** | `01-vision-y-alcance.md` (`v1.12` — En revisión QA) · `02-srs.md` (`v2.13` — En revisión QA) · `04-riesgos-amenazas.md` (`v1.8` — En revisión QA) |
+| **Estado de revisión** | Verificado por QA (`QA-01`..`QA-14` y `N-01`..`N-13` cerrados) |
+| **Estado de aprobación** | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, ver §12) |
+| **Documentos base** | `01-vision-y-alcance.md` (`v1.12` — Línea base congelada) · `02-srs.md` (`v2.13` — Línea base congelada) · `04-riesgos-amenazas.md` (`v1.8` — Línea base congelada) |
 | **Estado de viabilidad** | `OD-01` abierto — subsistema de 4 salidas (`UMC404HD`) diseñado como arquitectura condicionada hasta completar el *spike* técnico · `OD-12` cerrado — aislamiento entre salidas especificado exclusivamente en el dominio digital antes de USB |
 | **Fecha** | 13 de diciembre de 2026 |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`, Kotlin + C++17/20 vía JNI/NDK, 100% *offline*) |
@@ -702,7 +702,7 @@ Tanto ante cualquier evento de desconexión USB como durante el cierre controlad
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.9` | **Pendiente de aprobación** | Product Owner / Líder de Arquitectura | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.9` | **Aprobada — Línea base congelada** | Product Owner / Líder de Arquitectura | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
 
 ### 12.2 Historial de cambios
 

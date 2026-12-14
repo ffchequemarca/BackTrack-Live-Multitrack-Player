@@ -6,10 +6,10 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `06-wireframes-ui-ux.md` — Wireframes y Diseño UI/UX |
 | **Versión** | `1.16` |
-| **Estado de revisión** | Candidato a revisión QA (cierre de `N-13` y completitud de `N-10`) |
-| **Motivo de esta versión** | Sincronización documental integral tras el cierre de `N-13` y completitud de `N-10` (configuración SQLite/Room `WAL` + `synchronous = FULL (2)` + `foreign_keys = ON` por conexión y `TST-API-13-SQLITE-DURABILITY`), alineando referencias hacia `01` `v1.12`, `02` `v2.13`, `03` `v1.9`, `04` `v1.8` y `05` `v1.20` |
-| **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §17.1)* |
-| **Documentos rectores** | `01-vision-y-alcance.md` (`v1.12` — En revisión QA) · `02-srs.md` (`v2.13` — En revisión QA) · `03-arquitectura.md` (`v1.9` — En revisión QA) · `04-riesgos-amenazas.md` (`v1.8` — En revisión QA) · `05-contratos-api.md` (`v1.20` — Candidato a revisión QA; Triple-Buffer *lock-free* 3 slots, `GainDb` exacto, durabilidad `fsyncDir` + `WAL`/`FULL` por conexión, cuarentena durable con purga recuperable, frontera única `API-07`, CAS `configVersion` y secuencia USB única) |
+| **Estado de revisión** | Verificado por QA (`QA-01`..`QA-14` y `N-01`..`N-13` cerrados) |
+| **Motivo de esta versión** | Sincronización documental integral tras el cierre de `N-13` y completitud de `N-10` (configuración SQLite/Room `WAL` + `synchronous = FULL (2)` + `foreign_keys = ON` por conexión y `TST-API-13-SQLITE-DURABILITY`), alineando referencias hacia `01` `v1.12`, `02` `v2.13`, `03` `v1.9`, `04` `v1.8` y `05` `v1.20`, y aprobación formal de línea base (`DEC-BL-BTL-MP-001-20261213`) |
+| **Estado de aprobación** | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, ver §17.1) |
+| **Documentos rectores** | `01-vision-y-alcance.md` (`v1.12` — Línea base congelada) · `02-srs.md` (`v2.13` — Línea base congelada) · `03-arquitectura.md` (`v1.9` — Línea base congelada) · `04-riesgos-amenazas.md` (`v1.8` — Línea base congelada) · `05-contratos-api.md` (`v1.20` — Línea base congelada; Triple-Buffer *lock-free* 3 slots, `GainDb` exacto, durabilidad `fsyncDir` + `WAL`/`FULL` por conexión, cuarentena durable con purga recuperable, frontera única `API-07`, CAS `configVersion` y secuencia USB única) |
 | **Requisito rector** | `INT-01` — Interfaz de usuario Android nativa · `RF-19` — Modo Escenario · `RNF-14` — Usabilidad en vivo |
 | **Estado de viabilidad** | `OD-01` abierto — la topología de 4 salidas (`UMC404HD`) se representa como vista condicionada y **no** como capacidad certificada · `OD-12` cerrado — aislamiento verificado exclusivamente en dominio digital pre-USB |
 | **Fecha** | 13 de diciembre de 2026 |
@@ -605,6 +605,6 @@ Al iniciar la app en frío, `StageModeState` **DEBE** arrancar en `inactive` (el
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.16` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.16` | **Aprobada — Línea base congelada** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
 
-*Fin del Documento 06 — Wireframes y Diseño UI/UX v1.16 (candidato a revisión).*
+*Fin del Documento 06 — Wireframes y Diseño UI/UX v1.16 (Línea base congelada — `DEC-BL-BTL-MP-001-20261213`).*

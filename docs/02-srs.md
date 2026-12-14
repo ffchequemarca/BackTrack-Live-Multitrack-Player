@@ -6,9 +6,9 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `02-srs.md` — Especificación de Requisitos de Software |
 | **Versión** | `2.13` |
-| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14` y `N-01`..`N-13`) |
-| **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §10)* |
-| **Documento rector** | `01-vision-y-alcance.md` (`v1.12` — En revisión QA) |
+| **Estado de revisión** | Verificado por QA (`QA-01`..`QA-14` y `N-01`..`N-13` cerrados) |
+| **Estado de aprobación** | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, ver §10) |
+| **Documento rector** | `01-vision-y-alcance.md` (`v1.12` — Línea base congelada) |
 | **Estado de viabilidad** | `OD-01` abierto — requisitos específicos de 4 salidas (`UMC404HD`) marcados como condicionados |
 | **Fecha** | 13 de diciembre de 2026 |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`) |
@@ -306,7 +306,7 @@ Mientras `OD-01` permanezca abierto, los siguientes requisitos se consideran **c
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `2.13` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `2.13` | **Aprobada — Línea base congelada** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
 
 ### 10.2 Historial de cambios
 

@@ -6,7 +6,7 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional — MVP v1.0)* |
 | **Índice** | `docs/README.md` (`v1.3`) |
 | **Fecha de actualización** | 13 de diciembre de 2026 |
-| **Estado del repositorio** | Paquete de especificación de ingeniería bajo control de versiones (sin código fuente Android/C++ ni suite ejecutable todavía en este checkout) |
+| **Estado del repositorio** | Línea base documental v1.0 aprobada y congelada (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, tag `docs-baseline-v1.0`; sin código fuente Android/C++ ni suite ejecutable todavía en este checkout) |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`, Kotlin + C++17/20 vía JNI/NDK, 100% *offline*) |
 | **Hardware de referencia** | Xiaomi Redmi 10 (MediaTek Helio G88, ARM64-v8a, 4 GB RAM, eMMC) + Behringer UMC22 / UMC404HD |
 
@@ -32,13 +32,13 @@ En caso de conflicto entre documentos, prevalece el documento de mayor jerarquí
 
 | # | Documento | Archivo | Versión | Estado de revisión | Estado de aprobación | Responsable |
 | :---: | :--- | :--- | :---: | :--- | :--- | :--- |
-| **01** | **Visión y Alcance (Project Charter)** | [`01-vision-y-alcance.md`](./01-vision-y-alcance.md) | **`1.12`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner | Product Owner / Ingeniería |
-| **02** | **Especificación de Requisitos (SRS)** | [`02-srs.md`](./02-srs.md) | **`2.13`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner *(criterio técnico `RNF-09` aprobado en `DEC-RNF-09-20261209`)* | Product Owner / Ingeniería |
-| **03** | **Arquitectura y Diseño del Sistema** | [`03-arquitectura.md`](./03-arquitectura.md) | **`1.9`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner / Arquitectura | Ingeniería / Arquitectura |
-| **04** | **Riesgos y Modelado de Amenazas** | [`04-riesgos-amenazas.md`](./04-riesgos-amenazas.md) | **`1.8`** | En revisión QA (`QA-01`..`QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner | Ingeniería / Seguridad |
-| **05** | **Contratos de API e Interfaces Internas** | [`05-contratos-api.md`](./05-contratos-api.md) | **`1.20`** | Candidato a revisión QA (`QA-01`..`QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner (`AC-D05-14`) | Ingeniería / Arquitectura |
-| **06** | **Wireframes y Diseño UI/UX** | [`06-wireframes-ui-ux.md`](./06-wireframes-ui-ux.md) | **`1.16`** | Candidato a revisión QA (`QA-01`..`QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner | Producto / UI/UX |
-| **07** | **Backlog de Ingeniería y Plan de Entrega** | [`07-backlog.md`](./07-backlog.md) | **`1.3`** | Candidato a revisión QA (`QA-12`, `QA-14`, `N-01`..`N-13`) | Pendiente de aprobación formal del Product Owner | Product Owner / Ingeniería |
+| **01** | **Visión y Alcance (Project Charter)** | [`01-vision-y-alcance.md`](./01-vision-y-alcance.md) | **`1.12`** | Verificado por QA (`QA-01`..`QA-14`, `N-01`..`N-13` cerrados) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, Fernan Fortich) | Product Owner / Ingeniería |
+| **02** | **Especificación de Requisitos (SRS)** | [`02-srs.md`](./02-srs.md) | **`2.13`** | Verificado por QA (`QA-01`..`QA-14`, `N-01`..`N-13` cerrados) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`; criterio `RNF-09` en `DEC-RNF-09-20261209`) | Product Owner / Ingeniería |
+| **03** | **Arquitectura y Diseño del Sistema** | [`03-arquitectura.md`](./03-arquitectura.md) | **`1.9`** | Verificado por QA (`QA-01`..`QA-14`, `N-01`..`N-13` cerrados) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, Fernan Fortich) | Ingeniería / Arquitectura |
+| **04** | **Riesgos y Modelado de Amenazas** | [`04-riesgos-amenazas.md`](./04-riesgos-amenazas.md) | **`1.8`** | Verificado por QA (`QA-01`..`QA-14`, `N-01`..`N-13` cerrados) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, Fernan Fortich) | Ingeniería / Seguridad |
+| **05** | **Contratos de API e Interfaces Internas** | [`05-contratos-api.md`](./05-contratos-api.md) | **`1.20`** | Verificado por QA (`QA-01`..`QA-14`, `N-01`..`N-13` cerrados; `AC-D05-14` cumplido) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, Fernan Fortich) | Ingeniería / Arquitectura |
+| **06** | **Wireframes y Diseño UI/UX** | [`06-wireframes-ui-ux.md`](./06-wireframes-ui-ux.md) | **`1.16`** | Verificado por QA (`QA-01`..`QA-14`, `N-01`..`N-13` cerrados) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, Fernan Fortich) | Producto / UI/UX |
+| **07** | **Backlog de Ingeniería y Plan de Entrega** | [`07-backlog.md`](./07-backlog.md) | **`1.3`** | Verificado por QA (`QA-12`, `QA-14`, `N-01`..`N-13` cerrados) | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, Fernan Fortich) | Product Owner / Ingeniería |
 
 ---
 
@@ -46,6 +46,7 @@ En caso de conflicto entre documentos, prevalece el documento de mayor jerarquí
 
 | Gate / Decisión | Estado | Impacto operativo |
 | :--- | :---: | :--- |
+| **`DEC-BL-BTL-MP-001-20261213`** — Aprobación formal y congelación de línea base documental v1.0 | **Aprobada (`2026-12-13`)** | Aprobador: **Fernan Fortich (Product Owner — `BTL-MP-001`)**. Commit técnico verificado: `a18c765`; tag Git anotado de congelación: `docs-baseline-v1.0` en `main`. Toda modificación posterior exige solicitud formal de cambio (CR). |
 | **`OD-01`** — Acceso USB multicanal (`UMC404HD`, 4 salidas) | **Abierto — Gate obligatorio** | `UMC22` (2 salidas) está habilitada para implementación y certificación sin bloqueo. La arquitectura y certificación de 4 salidas (`UMC404HD`) permanecen condicionadas al cierre del *spike* físico `BKL-001` (`03` §5.3). |
 | **`OD-12`** — Aislamiento entre salidas (`RNF-09`, `AC-04`) | **Cerrado (`DEC-RNF-09-20261209`)** | Verificado exclusivamente en dominio digital pre-USB (`DigitalTapSink`, `≤ -96 dBFS` *Sample Peak*), sin umbral analógico fijo. |
 | **Gobernanza de aprobaciones (`QA-14`)** | **Activa** | Ningún documento puede declararse "Aprobado" o "Línea base congelada" sin registrar aprobador, fecha, ID de decisión/acta y commit Git verificable en su tabla de aprobación formal y en este índice. |

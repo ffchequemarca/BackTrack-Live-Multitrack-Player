@@ -6,8 +6,8 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `07-backlog.md` — Backlog de Ingeniería y Plan de Entrega |
 | **Versión** | `1.3` |
-| **Estado de revisión** | Candidato a revisión QA (cierre de `N-13` y completitud de `N-10`) |
-| **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §6)* |
+| **Estado de revisión** | Verificado por QA (`QA-01`..`QA-14` y `N-01`..`N-13` cerrados) |
+| **Estado de aprobación** | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, ver §6) |
 | **Documentos base** | `01-vision-y-alcance.md` (`v1.12`) · `02-srs.md` (`v2.13`) · `03-arquitectura.md` (`v1.9`) · `04-riesgos-amenazas.md` (`v1.8`) · `05-contratos-api.md` (`v1.20`) · `06-wireframes-ui-ux.md` (`v1.16`) |
 | **Estado de viabilidad** | `OD-01` abierto — todos los ítems específicos de 4 salidas (`UMC404HD`) están bloqueados por el gate `EP-00` (`BKL-001`); la entrega de `UMC22` (2 salidas) no queda bloqueada |
 | **Fecha** | 13 de diciembre de 2026 |
@@ -177,7 +177,7 @@ flowchart LR
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.3` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.3` | **Aprobada — Línea base congelada** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
 
 ### 6.2 Historial de cambios
 
@@ -188,4 +188,4 @@ flowchart LR
 | `1.2` | 2026-12-13 | Equipo de Ingeniería | Resolución de `N-10`, `N-11` y `N-12`: actualización de `BKL-020` con lista blanca estricta `dwChannelMask`, `BKL-022` con `PRAGMA synchronous = FULL`, `QUARANTINE_RESOLVED` y `PURGING`/`updated_at`, y `BKL-023` con helper POSIX `fsyncDir`, pruebas de corte de energía en Redmi 10 eMMC y purga recuperable en 3 pasos; sincronización con `01` v1.11, `02` v2.12, `03` v1.8, `04` v1.7, `05` v1.19 y `06` v1.15. |
 | `1.3` | 2026-12-13 | Equipo de Ingeniería | Cierre de `N-13` y completitud de `N-10`: actualización de `BKL-022` y `BKL-023` con `JournalMode.WRITE_AHEAD_LOGGING`, `SupportSQLiteOpenHelper.Factory` (`OpenParams` + `onConfigure`) / `SQLiteDriver` por conexión (prohibiendo depender solo de `onOpen`), chequeo *fail-fast* de apertura y `TST-API-13-SQLITE-DURABILITY`; sincronización con `01` v1.12, `02` v2.13, `03` v1.9, `04` v1.8, `05` v1.20 y `06` v1.16. |
 
-*Fin del Documento 07 — Backlog de Ingeniería y Plan de Entrega v1.3 (candidato a revisión).*
+*Fin del Documento 07 — Backlog de Ingeniería y Plan de Entrega v1.3 (Línea base congelada — `DEC-BL-BTL-MP-001-20261213`).*

@@ -6,9 +6,9 @@
 | **Proyecto** | BackTrack Live Multitrack Player *(nombre provisional)* |
 | **Documento** | `04-riesgos-amenazas.md` — Análisis de Riesgos y Modelado de Amenazas |
 | **Versión** | `1.8` |
-| **Estado de revisión** | En revisión QA (correcciones `QA-01`..`QA-14` y `N-01`..`N-13`) |
-| **Estado de aprobación** | Pendiente de aprobación formal del Product Owner *(ver §9)* |
-| **Documentos base** | `01-vision-y-alcance.md` (`v1.12` — En revisión QA) · `02-srs.md` (`v2.13` — En revisión QA) |
+| **Estado de revisión** | Verificado por QA (`QA-01`..`QA-14` y `N-01`..`N-13` cerrados) |
+| **Estado de aprobación** | **Aprobada formalmente — Línea base congelada** (`DEC-BL-BTL-MP-001-20261213`, `2026-12-13`, ver §9) |
+| **Documentos base** | `01-vision-y-alcance.md` (`v1.12` — Línea base congelada) · `02-srs.md` (`v2.13` — Línea base congelada) |
 | **Estado de viabilidad** | `OD-01` abierto — riesgos y vectores específicos de 4 salidas (`UMC404HD`) marcados como condicionados |
 | **Fecha** | 13 de diciembre de 2026 |
 | **Plataforma objetivo** | Android nativo (`minSdk 30`, `targetSdk 35`, `compileSdk 35`, Kotlin + C++ / JNI, 100% *offline*) |
@@ -295,7 +295,7 @@ Mientras **`OD-01`** permanezca abierto, todos los vectores, controles y pruebas
 
 | Versión | Estado | Rol aprobador | Aprobador (Nombre / ID) | Fecha de aprobación | ID de decisión / Acta | Commit Git |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| `1.8` | **Pendiente de aprobación** | Product Owner | *Pendiente de firma* | *Pendiente* | *Pendiente* | *Registrado en `main`* |
+| `1.8` | **Aprobada — Línea base congelada** | Product Owner | Fernan Fortich (Product Owner — `BTL-MP-001`) | 2026-12-13 | `DEC-BL-BTL-MP-001-20261213` | `a18c765` · tag `docs-baseline-v1.0` |
 
 ### 9.2 Historial de cambios
 
